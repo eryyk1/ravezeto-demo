@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { createEventId, trackEvent } from '../../utils/tracking';
 import { kapcsolatForm as defaultKapcsolatForm } from '../../pages/kapcsolat/kapcsolatContent';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,6 +71,8 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [statusMessage, setStatusMessage] = useState('');
+  const formStartedRef = useRef(false);
+  const inFlightRef = useRef(false);
 
   const endpoint = (config.submitEndpoint ?? defaultKapcsolatForm.submitEndpoint).trim();
 
@@ -88,8 +91,21 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
     }
   }
 
+  /** First meaningful interaction only; carries no field values. */
+  function handleFormStart() {
+    if (formStartedRef.current) return;
+    formStartedRef.current = true;
+    trackEvent('form_start', {
+      form_id: 'kapcsolat',
+      form_name: 'Kapcsolat űrlap',
+      page_location: window.location.href,
+      page_title: document.title,
+    });
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlightRef.current) return;
 
     const nextErrors = validate(values, config.messages);
     if (Object.keys(nextErrors).length > 0) {
@@ -101,6 +117,7 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
       return;
     }
 
+    inFlightRef.current = true;
     setSubmitState('submitting');
     setStatusMessage('');
 
@@ -132,6 +149,22 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
         return;
       }
 
+      // Confirmed success only: HTTP 2xx and the API's explicit { ok: true }.
+      if (payload.ok !== true) {
+        setSubmitState('error');
+        setStatusMessage(config.messages.error);
+        return;
+      }
+
+      trackEvent('generate_lead', {
+        form_id: 'kapcsolat',
+        form_name: 'Kapcsolat űrlap',
+        page_location: window.location.href,
+        page_title: document.title,
+        event_id: createEventId(),
+      });
+      formStartedRef.current = false;
+
       setValues(emptyValues);
       setErrors({});
       setSubmitState('success');
@@ -139,11 +172,13 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
     } catch {
       setSubmitState('error');
       setStatusMessage(config.messages.error);
+    } finally {
+      inFlightRef.current = false;
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} onFocusCapture={handleFormStart} noValidate>
       <div className="kapcsolat-form__honeypot" aria-hidden="true">
         <label htmlFor="kapcsolat-website">Ne töltse ki</label>
         <input

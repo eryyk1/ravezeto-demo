@@ -1,0 +1,90 @@
+# Rávezető – tracking, consent and conversion setup
+
+Container: `GTM-NXJSF6TM` · GA4: `G-MMP1081H72` · The previous GA4 ID is obsolete and must not appear anywhere.
+
+Status: the **code** side is implemented. Nothing below under "GTM" has been created or published by Claude; it must be configured in the GTM/GA4 accounts and tested there.
+
+## 1. What the code does
+
+| Piece | File | Behaviour |
+|---|---|---|
+| Consent defaults + GTM loader | `index.html` | `gtag('consent','default', …all 7 signals denied, wait_for_update 500)` runs first, then the single GTM loader and noscript iframe. No GA4 / Ads / Meta ID is hardcoded. |
+| Cookie banner | `src/components/client/ClientLayout.tsx` | Stores `{analytics}` in `localStorage` key `ravezeto_cookie_consent_v1`; re-applies it on every full page load; `consent update` only after a click or a stored choice. `ad_storage`, `ad_user_data`, `ad_personalization` are always `denied` (no marketing option exists). |
+| Event helper | `src/utils/tracking.ts` | `trackEvent()` pushes to `dataLayer`; whitelists parameters and drops any value that looks like an e-mail address or phone number. |
+| SPA page views + clicks | `src/components/tracking/TrackingManager.tsx` | `page_view` once per route (first load included, deferred one tick so `document.title` is final, StrictMode-safe). One delegated click listener: `tel:` → `phone_click`, `mailto:` → `email_click`, `a.btn` / `button.btn` / `[data-cta-name]` → `cta_click` (submit buttons excluded). |
+| Contact form | `src/components/kapcsolat/KapcsolatForm.tsx` | `form_start` on first focus (once). `generate_lead` only after HTTP 2xx **and** `{ ok: true }` from the API; guarded against double submit. Honeypot hits never fire anything. |
+| Late consent | `ClientLayout.tsx` `save()` | If analytics flips from not-granted to granted, `page_view` is re-sent once (the first one was blocked by the consent-gated tags). |
+
+`form_submit` is intentionally **not** sent: GA4 enhanced measurement uses that name for its own automatic event, so a custom one would create duplicates. Use `generate_lead`.
+
+### dataLayer events (no personal data in any of them)
+
+| Event | Parameters |
+|---|---|
+| `page_view` | `page_location`, `page_path`, `page_title` |
+| `form_start` | `form_id`=`kapcsolat`, `form_name`, `page_location`, `page_title` |
+| `generate_lead` | as above + `event_id` (random UUID, for de-duplication) |
+| `phone_click` / `email_click` | `link_type` (`tel`/`mailto`), `page_location`, `page_path`, `page_title` – never the number or address |
+| `cta_click` | `cta_name` (static button text or `data-cta-name`), `cta_destination` (internal path), page fields |
+| `cookie_consent_update` | `cookie_consent: { analytics, marketing:false }` |
+
+## 2. GTM configuration
+
+### A. Required now – GA4
+
+**Variables** (Data Layer Variable, version 2): `DLV - page_location`, `page_path`, `page_title`, `form_id`, `form_name`, `cta_name`, `cta_destination`, `link_type`, `event_id`.
+
+**Tags**
+1. **Google tag – GA4** – type *Google tag*, Tag ID `G-MMP1081H72`, trigger *Initialization – All Pages*. Configuration parameter `send_page_view` = `false` (the site sends its own `page_view`). *Advanced settings → Consent settings → Require additional consent*: `analytics_storage`.
+2. **GA4 – page_view** – *Google Analytics: GA4 Event*, Google tag `G-MMP1081H72`, event name `page_view`, params `page_location`, `page_title`. Trigger: *Custom Event* `page_view`.
+3. **GA4 – form_start**, **GA4 – generate_lead**, **GA4 – phone_click**, **GA4 – email_click**, **GA4 – cta_click** – same type, event name = the dataLayer event, params from the table above, trigger *Custom Event* with that exact name. Consent: `analytics_storage`.
+
+**Do not** create a second page-view trigger (History Change, "All Pages" on a GA4 event tag, or a trigger on `cookie_consent_update`): each would duplicate page views.
+
+**GA4 property** (Admin → Data streams → web stream → Enhanced measurement): switch **off** *Page changes based on browser history events* and *Form interactions* (they duplicate `page_view` / `form_start`). Mark `generate_lead` as a **key event**.
+
+**Consent mode choice:** the steps above use *basic* mode (tags are blocked until `analytics_storage` is granted, no cookieless pings). If you instead want *advanced* mode (cookieless pings before consent), remove the additional-consent requirement **and** update the privacy policy first; the late-consent `page_view` re-send would then double-count the first page.
+
+**Publish:** Preview mode on `https://ravezeto.hu` → confirm the sequence below → Submit → name the version "GA4 + consent".
+
+### B. When Google Ads IDs are available
+
+Needed from you: **Conversion ID `AW-…`**, **Conversion Label**, Ads account access.
+1. Tag *Conversion Linker*, trigger *All Pages*, consent `ad_storage`.
+2. Tag *Google Ads Conversion Tracking*: ID + label, trigger *Custom Event* `generate_lead`, consent `ad_storage` + `ad_user_data`, transaction ID = `{{DLV - event_id}}` (prevents duplicate conversions).
+3. **Code change required first:** the banner has no marketing choice and keeps all `ad_*` signals denied, so these tags will never fire. Add a separate "Marketing" toggle, send `ad_storage`/`ad_user_data`/`ad_personalization` = granted only when it is ticked, and update the privacy policy (it currently says no marketing cookies are used).
+
+### C. Optional – Meta Pixel
+
+Needed from you: a valid **Pixel ID**. Nothing is installed without it.
+1. Same prerequisite as B.3 (marketing consent) – block the tags unless marketing consent is granted (GTM consent check on `ad_storage`, or a custom `cookie_consent.marketing` condition).
+2. Tag *Custom HTML* (or the Meta Pixel template) with the Pixel ID: base code, trigger *Custom Event* `page_view` → `fbq('track','PageView')`.
+3. Tag for `generate_lead` → `fbq('track','Lead', {}, {eventID: '{{DLV - event_id}}'})`; the same `event_id` is what de-duplicates it with any later server-side event.
+4. Add Meta to the privacy policy before enabling.
+
+## 3. Legal consistency (not published; for your review)
+
+- Policy matches the code for GTM, GA, consent stored in `localStorage`, no marketing cookies. It correctly does not mention Ads or Meta, which are not installed.
+- Unverified in the policy: `_ga` / `_ga_MMP1081H72` lifetimes, GA4 data-retention setting, Google's processor/transfer status – check in GA4 Admin and Google's terms.
+- Withdrawing consent does not delete cookies already set; the banner text/policy should not promise deletion.
+- Google Fonts and the Google Maps embed load without consent; they are covered in policy 5.4.4 – confirm that is the legal position you want.
+- If you choose advanced consent mode, or add Ads/Meta, the policy must be updated first.
+
+## 4. Test sequence (GTM Preview + browser DevTools)
+
+1. First visit, banner shown: `dataLayer` has `consent default` (all denied) before `gtm.js`; no GA request in Network.
+2. Click "Csak szükséges": `analytics_storage` stays denied, still no GA request.
+3. Reset (clear `ravezeto_cookie_consent_v1`), reload, click "Összes elfogadása": `consent update` granted, exactly **one** `page_view` GA4 request for the current page.
+4. Navigate within the site: one `page_view` per route, correct title.
+5. Reload with stored consent: update applied once, one `page_view`.
+6. `/kapcsolat`: focus a field → one `form_start`; submit with errors → no event; successful submit → one `generate_lead`; submit while the server fails → none.
+7. Click phone / e-mail links → `phone_click` / `email_click` without number or address; click a `.btn` link → `cta_click`.
+8. Confirm in GA4 DebugView that no parameter contains personal data.
+
+## 5. Deployment and production checklist
+
+1. Deploy the code (build, then your usual Cloudflare deploy).
+2. Configure and publish the GTM container (section 2A) only after the Preview test passes.
+3. GA4 Admin: enhanced measurement settings and key event as above.
+4. Production: repeat the test sequence on `https://ravezeto.hu` in a private window; check GA4 Realtime/DebugView.
+5. Search the deployed HTML for the obsolete GA4 ID (must be absent) and for `GTM-NXJSF6TM` (script + noscript, once each).

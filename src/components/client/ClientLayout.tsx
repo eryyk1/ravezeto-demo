@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Outlet } from 'react-router-dom';
 import PageMetaManager from '../seo/PageMetaManager';
 import StructuredDataManager from '../seo/StructuredDataManager';
 import { useClientEffects } from '../../hooks/useClientEffects';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
 import ClientHeader from './ClientHeader';
+import TrackingManager from '../tracking/TrackingManager';
+import { trackEvent } from '../../utils/tracking';
 
 function ClientSvgFilters() {
   return (
@@ -234,10 +236,18 @@ function CookieConsent() {
   const [analyticsDraft, setAnalyticsDraft] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const shouldFocusRef = useRef(false);
+  const initialisedRef = useRef(false);
 
   // On first load: apply a previously stored choice, otherwise show the banner.
   // Nothing is ever granted without an explicit user action.
   useEffect(() => {
+    // Guard against the stored choice being pushed twice (React StrictMode
+    // re-runs effects in development).
+    if (initialisedRef.current) {
+      setReady(true);
+      return;
+    }
+    initialisedRef.current = true;
     const stored = readStoredConsent();
     if (stored) {
       setHasChoice(true);
@@ -258,8 +268,20 @@ function CookieConsent() {
   }, [open, view]);
 
   const save = useCallback((analytics: boolean) => {
+    const previouslyGranted = readStoredConsent()?.analytics === true;
     writeStoredConsent(analytics);
     pushConsentUpdate(analytics);
+    // The page view fired while analytics consent was still denied was blocked
+    // by the consent-gated GA4 tags. Re-send it once, only when consent flips
+    // from not-granted to granted, so the page the visitor is on is counted
+    // exactly once.
+    if (analytics && !previouslyGranted) {
+      trackEvent('page_view', {
+        page_location: window.location.href,
+        page_path: window.location.pathname,
+        page_title: document.title,
+      });
+    }
     setAnalyticsDraft(analytics);
     setHasChoice(true);
     setOpen(false);
@@ -281,7 +303,7 @@ function CookieConsent() {
 
   // Escape closes the dialog only if a choice already exists.
   // Dismissing never grants consent and never records a choice.
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && hasChoice) {
       setOpen(false);
       setView('main');
@@ -410,6 +432,7 @@ export default function ClientLayout() {
         <Outlet />
       </main>
       <CookieConsent />
+      <TrackingManager />
     </>
   );
 }
