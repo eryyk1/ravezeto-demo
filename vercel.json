@@ -712,6 +712,14 @@
       "destination": "/api/gone"
     },
     {
+      "source": "/impresszum/illust_csr",
+      "destination": "/api/gone"
+    },
+    {
+      "source": "/impresszum/illust_csr/",
+      "destination": "/api/gone"
+    },
+    {
       "source": "/best-non-gamstop-casinos-in-typically-the-uk-2025",
       "destination": "/api/gone"
     },

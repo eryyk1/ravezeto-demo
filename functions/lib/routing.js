@@ -5,6 +5,7 @@ export const GONE_PATHS = new Set([
   '/csr',
   '/70-uk-gambling-dens-not-on-gamstop-best-web-sites-of-july-2025',
   '/uk-non-gamstop-bookmakers',
+  '/impresszum/illust_csr',
   '/best-non-gamstop-casinos-in-typically-the-uk-2025',
   '/online-casino-transaction-methods-deposit-options-2025',
   '/category/egyeb',
@@ -15,6 +16,16 @@ export const GONE_PATHS = new Set([
   '/api/gone',
   '/gone',
 ]);
+
+/**
+ * Spam slugs injected into the old WordPress site. None of these words appear in
+ * a legitimate Rávezető route, so any path containing one is answered with 410.
+ */
+const GONE_PATTERNS = [/gamstop/i, /casino/i, /bookmaker/i];
+
+export function isGonePath(path) {
+  return GONE_PATHS.has(path) || GONE_PATTERNS.some((re) => re.test(path));
+}
 
 export const PRERENDER_ROUTES = new Set([
   '/rolunk',

@@ -154,3 +154,70 @@ export async function uploadCmsImage(file: File): Promise<CmsApiOk<{ url: string
     return { ok: false, status: 0, message: 'Nem sikerült csatlakozni a feltöltési API-hoz.' };
   }
 }
+
+export type LegalFields = {
+  jogiAdatvedelem: { heroLead: string; bodyHtml: string };
+  jogiImpresszum: { bodyHtml: string };
+};
+
+export type LegalSyncField = {
+  path: string;
+  publishedChanged: boolean;
+  oldLength: number;
+  newLength: number;
+  draftUpdated: boolean;
+  draftKept: boolean;
+};
+
+export type LegalSyncResult = {
+  applied: boolean;
+  changed: boolean;
+  fields: LegalSyncField[];
+  legal?: LegalFields;
+};
+
+/**
+ * Legal-only sync on the server: copies exactly three fields
+ * (jogiAdatvedelem.heroLead/bodyHtml, jogiImpresszum.bodyHtml) from the deployed
+ * snapshot into the published KV state. `apply: false` is a dry run.
+ */
+export async function syncLegalFromDeploy(
+  apply: boolean,
+): Promise<CmsApiOk<LegalSyncResult> | CmsApiError> {
+  try {
+    const response = await fetch('/api/cms/legal', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apply }),
+    });
+    const payload = await parseJson(response);
+    if (!response.ok) {
+      const problems = Array.isArray(payload.problems) ? ` (${(payload.problems as string[]).join('; ')})` : '';
+      const fallback =
+        response.status === 401
+          ? 'Nincs érvényes admin munkamenet.'
+          : response.status === 404
+            ? 'A szerver nem támogatja a jogi szöveg frissítését (régi telepítés?).'
+            : 'A jogi szövegek frissítése sikertelen.';
+      return {
+        ok: false,
+        status: response.status,
+        message: `${readError(payload, fallback)}${problems}`,
+      };
+    }
+    if (!Array.isArray(payload.fields)) {
+      return { ok: false, status: 500, message: 'Érvénytelen válasz a szervertől.' };
+    }
+    return {
+      ok: true,
+      data: {
+        applied: payload.applied === true,
+        changed: payload.changed === true,
+        fields: payload.fields as LegalSyncField[],
+        legal: payload.legal as LegalFields | undefined,
+      },
+    };
+  } catch {
+    return { ok: false, status: 0, message: 'Nem sikerült csatlakozni a CMS API-hoz.' };
+  }
+}

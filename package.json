@@ -14,6 +14,9 @@
     "extract:jogi": "node scripts/extract-jogi-html.mjs \"%USERPROFILE%\\Downloads\\final-impresszum.html\" \"%USERPROFILE%\\Downloads\\final-adatvedelem.html\"",
     "extract:csapatunk": "node scripts/extract-csapatunk-from-bundle.mjs \"%USERPROFILE%\\Downloads\\RAV-honlap-velemenyezes (2).html\"",
     "verify:jogi": "node scripts/verify-jogi-extract.mjs",
+    "verify:legal": "node scripts/verify-legal-html.mjs && node scripts/verify-legal-content.mjs",
+    "verify:legal-sync": "node scripts/verify-legal-sync.mjs",
+    "verify:tracking": "node scripts/verify-tracking.mjs",
     "verify:admin-auth-worker": "node scripts/verify-admin-auth-worker.mjs"
   },
   "dependencies": {

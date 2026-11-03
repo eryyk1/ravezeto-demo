@@ -29,6 +29,8 @@ const ALLOWED_PARAMS = new Set([
 ]);
 
 const MAX_VALUE_LENGTH = 100;
+const EVENT_ID_FORMAT =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|ev-[0-9a-z]+-[0-9a-z]+)$/;
 const EMAIL_LIKE = /[^\s@]+@[^\s@]+/;
 const PHONE_LIKE = /(?:\+?\d[\s\-/().]*){7,}/;
 
@@ -62,6 +64,13 @@ export function trackEvent(
   const payload: Record<string, string> = {};
   for (const [key, raw] of Object.entries(params)) {
     if (!ALLOWED_PARAMS.has(key)) continue;
+    // event_id is a random identifier made by createEventId(). Random UUIDs can
+    // contain long digit runs that the phone-number filter would wrongly strip,
+    // so it is validated against the exact generated formats instead.
+    if (key === 'event_id') {
+      if (typeof raw === 'string' && EVENT_ID_FORMAT.test(raw)) payload[key] = raw;
+      continue;
+    }
     const value = scrubValue(raw);
     // page_location may legitimately be longer than the generic limit.
     if (key === 'page_location' && typeof raw === 'string') {

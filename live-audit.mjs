@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+/**
+ * Read-only production audit for ravezeto.hu.
+ *
+ *   node live-audit.mjs                      # audits https://ravezeto.hu
+ *   node live-audit.mjs https://example.com  # audits another origin
+ *
+ * Needs Node 18+ (built-in fetch). No dependencies, sends only GET requests,
+ * never POSTs the contact form, never writes to the CMS or KV.
+ * Exit code 1 if any FAIL.
+ */
+const BASE = (process.argv[2] || 'https://ravezeto.hu').replace(/\/+$/, '');
+const GTM = 'GTM-NXJSF6TM';
+const GA4 = 'G-MMP1081H72';
+const OLD_GA4 = 'G-PQPFQQ1ZX7';
+const SIGNALS = [
+  'ad_storage', 'ad_user_data', 'ad_personalization', 'analytics_storage',
+  'functionality_storage', 'personalization_storage', 'security_storage',
+];
+const ROUTES = [
+  '/', '/rolunk', '/tanacsadas', '/felnottkepzes', '/referenciak', '/palyazatok',
+  '/mentally', '/kapcsolat', '/jogi/adatvedelem', '/jogi/impresszum',
+];
+
+let pass = 0, fail = 0, warn = 0;
+const log = (kind, msg) => {
+  if (kind === 'PASS') pass++; else if (kind === 'FAIL') fail++; else warn++;
+  console.log(`${kind.padEnd(5)} ${msg}`);
+};
+const check = (cond, msg, kindIfFalse = 'FAIL') => log(cond ? 'PASS' : kindIfFalse, msg);
+
+async function get(path, opts = {}) {
+  const url = path.startsWith('http') ? path : BASE + path;
+  try {
+    const res = await fetch(url, { redirect: 'manual', headers: { 'user-agent': 'ravezeto-live-audit/1.0' }, ...opts });
+    const text = await res.text();
+    return { url, status: res.status, headers: res.headers, text };
+  } catch (e) {
+    return { url, status: 0, headers: new Headers(), text: '', error: String(e) };
+  }
+}
+
+function section(title) { console.log(`\n== ${title}`); }
+
+(async () => {
+  console.log(`Auditing ${BASE}  (${new Date().toISOString()})`);
+
+  // ---------------------------------------------------------------- HTML shell
+  section('1. Home page HTML: GTM and Consent Mode defaults');
+  const home = await get('/');
+  check(home.status === 200, `GET / -> ${home.status}${home.error ? ' ' + home.error : ''}`);
+  const html = home.text;
+  const gtmIdCount = (html.match(new RegExp(GTM, 'g')) || []).length;
+  const loaderCount = (html.match(/googletagmanager\.com\/gtm\.js/g) || []).length;
+  const noscriptCount = (html.match(/googletagmanager\.com\/ns\.html/g) || []).length;
+  check(loaderCount === 1, `exactly one GTM loader script (found ${loaderCount})`);
+  check(noscriptCount === 1, `exactly one GTM noscript iframe (found ${noscriptCount})`);
+  check(gtmIdCount === 2, `container ${GTM} appears exactly twice: loader + noscript (found ${gtmIdCount})`);
+  const otherGtm = [...new Set(html.match(/GTM-[A-Z0-9]{5,}/g) || [])].filter((x) => x !== GTM);
+  check(otherGtm.length === 0, `no other GTM container IDs${otherGtm.length ? ': ' + otherGtm : ''}`);
+  check(!html.includes(OLD_GA4), `obsolete GA4 ID ${OLD_GA4} absent from HTML`);
+  check(!/\bG-[A-Z0-9]{8,12}\b/.test(html), `no hardcoded GA4 Measurement ID in HTML (GA4 ${GA4} must live in GTM)`);
+  check(!/googletagmanager\.com\/gtag\/js/.test(html), 'no direct gtag.js loader in HTML');
+  check(!/fbq\(|connect\.facebook\.net|googleadservices|AW-\d{6,}/.test(html), 'no Meta Pixel / Google Ads code in HTML');
+
+  const consentIdx = html.search(/gtag\(\s*["']consent["']\s*,\s*["']default["']/);
+  const loaderIdx = html.indexOf('googletagmanager.com/gtm.js');
+  check(consentIdx >= 0, 'consent default call present');
+  check(consentIdx >= 0 && loaderIdx > consentIdx, 'consent default is defined BEFORE the GTM loader');
+  const defaultBlock = consentIdx >= 0 ? html.slice(consentIdx, consentIdx + 700) : '';
+  for (const s of SIGNALS) {
+    check(new RegExp(`${s}\\s*:\\s*["']denied["']`).test(defaultBlock), `default ${s} = denied`);
+  }
+  check(/wait_for_update\s*:\s*500/.test(defaultBlock), 'wait_for_update 500 set', 'WARN');
+
+  // ---------------------------------------------------------------- assets
+  section('2. Referenced assets and deployed bundle');
+  const assetRefs = new Set();
+  for (const m of html.matchAll(/<(?:script|link)[^>]+(?:src|href)=["']([^"']+)["']/g)) {
+    const ref = m[1];
+    if (/^(https?:)?\/\//.test(ref) && !ref.startsWith(BASE)) continue;
+    if (/\.(js|css|png|jpg|jpeg|webp|svg|ico|json|woff2?)(\?|$)/.test(ref) || ref.startsWith('/assets/')) assetRefs.add(ref);
+  }
+  let bundleText = '';
+  const seenJs = new Set();
+  async function loadJs(ref) {
+    const path = ref.startsWith('http') ? new URL(ref).pathname : ref;
+    if (seenJs.has(path) || seenJs.size > 200) return;
+    seenJs.add(path);
+    const r = await get(path);
+    if (r.status !== 200) { check(false, `asset ${path} -> ${r.status}`); return; }
+    bundleText += '\n' + r.text;
+    const dir = path.slice(0, path.lastIndexOf('/') + 1);
+    for (const m of r.text.matchAll(/["'`]\.\/([\w.-]+\.js)["'`]|["'`](\/assets\/[\w.-]+\.js)["'`]/g)) {
+      await loadJs(m[2] || dir + m[1]);
+    }
+  }
+  for (const ref of assetRefs) {
+    const path = ref.startsWith('http') ? new URL(ref).pathname : ref;
+    if (/\.js(\?|$)/.test(path)) { await loadJs(path); continue; }
+    const r = await get(path);
+    check(r.status === 200, `asset ${path} -> ${r.status}`);
+  }
+  console.log(`      (scanned ${seenJs.size} JavaScript file(s), ${Math.round(bundleText.length / 1024)} KB)`);
+  const need = [
+    ['cookie banner storage key', 'ravezeto_cookie_consent_v1'],
+    ['consent update call', 'cookie_consent_update'],
+    ['event page_view', 'page_view'],
+    ['event form_start', 'form_start'],
+    ['event generate_lead', 'generate_lead'],
+    ['event phone_click', 'phone_click'],
+    ['event email_click', 'email_click'],
+    ['event cta_click', 'cta_click'],
+    ['admin legal-text loader button', 'A kódban szereplő legújabb szöveg betöltése'],
+    ['updated policy bundled as defaults', 'Elemző sütik'],
+  ];
+  for (const [label, needle] of need) {
+    check(bundleText.includes(needle), `deployed bundle contains ${label}`);
+  }
+  check(!bundleText.includes(OLD_GA4), `bundle does not contain obsolete ${OLD_GA4}`);
+  check(!/fbq\(|connect\.facebook\.net\/.*fbevents/.test(bundleText), 'bundle has no Meta Pixel code');
+
+  // ---------------------------------------------------------------- CMS API
+  section('3. CMS: /api/cms/published (Worker: KV first, static snapshot as fallback)');
+  const api = await get('/api/cms/published');
+  check(api.status === 200, `GET /api/cms/published -> ${api.status}`);
+  let apiJson = null;
+  try { apiJson = JSON.parse(api.text); } catch { check(false, 'API response is valid JSON'); }
+  const snap = await get('/cms/published.json');
+  check(snap.status === 200, `GET /cms/published.json -> ${snap.status}`);
+  let snapJson = null;
+  try { snapJson = JSON.parse(snap.text); check(true, 'static snapshot is valid JSON'); } catch { check(false, 'static snapshot is valid JSON'); }
+
+  const legal = (j) => ({
+    adat: j?.published?.jogiAdatvedelem?.bodyHtml || '',
+    lead: j?.published?.jogiAdatvedelem?.heroLead || '',
+    imp: j?.published?.jogiImpresszum?.bodyHtml || '',
+  });
+  const A = legal(apiJson), S = legal(snapJson);
+  if (apiJson) {
+    console.log(`      API: defaultsRevision=${apiJson.defaultsRevision} buildRef=${apiJson.buildRef} generatedAt=${apiJson.generatedAt}`);
+    check(A.adat.includes('Elemző sütik'), 'API jogiAdatvedelem.bodyHtml contains "Elemző sütik"');
+    check(/5\.4\.3/.test(A.adat), 'API privacy policy contains section 5.4.3');
+    check(A.lead.length > 20, 'API jogiAdatvedelem.heroLead present');
+    check(A.imp.length > 500, 'API jogiImpresszum.bodyHtml present');
+    check((A.imp.match(/<table/g) || []).length === (A.imp.match(/<\/table>/g) || []).length, 'API Impresszum tables are balanced (<table> / </table>)');
+    check((A.adat.match(/<table/g) || []).length === (A.adat.match(/<\/table>/g) || []).length, 'API privacy tables are balanced');
+    check(!/G-PQPFQQ1ZX7/.test(api.text), 'API payload has no obsolete GA4 ID');
+  }
+  if (snapJson) {
+    check(S.adat.includes('Elemző sütik'), 'static snapshot contains the updated policy (fallback / KV seed)');
+  }
+  if (apiJson && snapJson) {
+    const same = A.adat === S.adat && A.imp === S.imp && A.lead === S.lead;
+    if (same) log('PASS', 'API legal fields equal the static snapshot (served from snapshot, or KV already holds the same text)');
+    else if (!A.adat.includes('Elemző sütik') && S.adat.includes('Elemző sütik')) {
+      log('WARN', 'API legal text differs from the snapshot and lacks the new policy -> KV `cms:state` holds an older published copy. Fix: /admin -> Adatkezelés / Impresszum -> load-text button -> Publikálás.');
+    } else log('WARN', 'API legal fields differ from the static snapshot (KV has its own published text; review manually)');
+    const keysApi = Object.keys(apiJson.published || {}).length, keysSnap = Object.keys(snapJson.published || {}).length;
+    console.log(`      top-level CMS sections: API ${keysApi}, snapshot ${keysSnap}`);
+  }
+
+  // ---------------------------------------------------------------- pages
+  section('4. Routes, SEO and robots');
+  for (const r of ROUTES) {
+    const p = await get(r);
+    const title = (p.text.match(/<title>([^<]*)<\/title>/i) || [])[1] || '';
+    check(p.status === 200, `GET ${r} -> ${p.status}${title ? '  "' + title.trim().slice(0, 60) + '"' : ''}`);
+  }
+  for (const r of ['/jogi/adatvedelem', '/jogi/impresszum']) {
+    const p = await get(r);
+    if (/Elemző sütik|5\.4\.3/.test(p.text)) log('PASS', `${r} HTML already contains policy text (prerendered)`);
+    else log('WARN', `${r} raw HTML has no policy text (normal for a client-rendered page: verify in a browser that it shows "Elemző sütik")`);
+  }
+  const robots = await get('/robots.txt');
+  check(robots.status === 200 && /sitemap/i.test(robots.text), `robots.txt -> ${robots.status}, references a sitemap`);
+  const sm = await get('/sitemap.xml');
+  check(sm.status === 200 && /<urlset/.test(sm.text), `sitemap.xml -> ${sm.status}`);
+  if (sm.status === 200) {
+    const urls = [...sm.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    let broken = 0;
+    for (const u of urls.slice(0, 60)) {
+      const p = await get(new URL(u).pathname);
+      if (p.status >= 400) { broken++; log('FAIL', `sitemap URL ${u} -> ${p.status}`); }
+    }
+    check(broken === 0, `sitemap: checked ${Math.min(urls.length, 60)} of ${urls.length} URL(s), ${broken} broken`);
+  }
+  const junk = await get('/uk-non-gamstop-bookmakers/');
+  check([404, 410].includes(junk.status), `spam URL /uk-non-gamstop-bookmakers/ -> ${junk.status} (should be 404/410, it appeared in search results for ravezeto.hu)`, 'WARN');
+
+  // ---------------------------------------------------------------- headers
+  section('5. Response headers');
+  const h = home.headers;
+  check(!!h.get('strict-transport-security'), 'Strict-Transport-Security present', 'WARN');
+  check(!!h.get('x-content-type-options'), 'X-Content-Type-Options present', 'WARN');
+  const csp = h.get('content-security-policy');
+  if (csp) check(/googletagmanager\.com/.test(csp), 'CSP allows googletagmanager.com (otherwise GTM is blocked)');
+  else log('PASS', 'no Content-Security-Policy header (nothing blocks GTM)');
+
+  console.log(`\nRESULT: ${pass} passed, ${fail} failed, ${warn} warnings`);
+  console.log('Not checked here (needs a browser / account access): runtime consent flow, dataLayer events, GA4/GTM tag status, contact form submission, admin UI, mobile layout.');
+  process.exit(fail ? 1 : 0);
+})();

@@ -1,9 +1,9 @@
-import { GONE_PATHS, goneResponse, normalizePath } from './lib/routing.js';
+import { goneResponse, isGonePath, normalizePath } from './lib/routing.js';
 
 /** @deprecated Pages Functions middleware — use worker/index.js on Cloudflare Workers deploy. */
 export async function onRequest(context) {
   const path = normalizePath(new URL(context.request.url).pathname);
-  if (!GONE_PATHS.has(path)) {
+  if (!isGonePath(path)) {
     return context.next();
   }
 

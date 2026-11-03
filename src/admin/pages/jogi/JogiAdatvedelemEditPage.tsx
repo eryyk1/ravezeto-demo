@@ -2,6 +2,7 @@ import { useState } from 'react';
 import AdminField from '../../components/AdminField';
 import AdminPageShell from '../../components/AdminPageShell';
 import AdminSaveBar from '../../components/AdminSaveBar';
+import LegalServerSync from '../../components/LegalServerSync';
 import { useDraftForm } from '../../hooks/useDraftForm';
 import { useAdminUi } from '../../context/AdminUiContext';
 import { contentStore } from '../../../services/content/store';
@@ -83,6 +84,8 @@ export default function JogiAdatvedelemEditPage() {
         onSaveDraft={handleSaveDraft}
         onPublish={handlePublish}
       />
+
+      <LegalServerSync />
 
       <p>
         <button type="button" className="admin-btn" onClick={handleLoadBundledDefault}>

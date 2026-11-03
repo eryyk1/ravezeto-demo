@@ -4,6 +4,7 @@ import { handleAdminSession } from '../functions/api/admin/session.js';
 import { routeAdminUsers } from '../functions/api/admin/users.js';
 import { handleContactSubmit } from '../functions/api/contact.js';
 import {
+  handleCmsLegalSyncPost,
   handleCmsPublishedGet,
   handleCmsPublishPost,
   handleCmsStateGet,
@@ -12,7 +13,7 @@ import {
   handleCmsUploadPost,
 } from '../functions/api/cms/handlers.js';
 import {
-  GONE_PATHS,
+  isGonePath,
   PRERENDER_ROUTES,
   goneResponse,
   normalizePath,
@@ -20,30 +21,32 @@ import {
 
 export default {
   async fetch(request, env) {
-   const url = new URL(request.url);
-const path = normalizePath(url.pathname);
+    const url = new URL(request.url);
+    const path = normalizePath(url.pathname);
 
-if (
-  request.method === 'GET' &&
-  url.pathname.length > 1 &&
-  url.pathname.endsWith('/') &&
-  !url.pathname.startsWith('/api/') &&
-  !url.pathname.startsWith('/assets/')
-) {
-  const redirectUrl = new URL(request.url);
-  redirectUrl.pathname = url.pathname.slice(0, -1);
-  redirectUrl.search = url.search;
-  return new Response(null, {
-    status: 301,
-    headers: {
-      Location: redirectUrl.toString(),
-      'Cache-Control': 'no-store',
-    },
-  });
-}
-
-    if (GONE_PATHS.has(path)) {
+    // Retired / spam URLs answer 410 directly, including the trailing-slash form
+    // (no 301 hop first).
+    if (isGonePath(path)) {
       return goneResponse();
+    }
+
+    if (
+      request.method === 'GET' &&
+      url.pathname.length > 1 &&
+      url.pathname.endsWith('/') &&
+      !url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/assets/')
+    ) {
+      const redirectUrl = new URL(request.url);
+      redirectUrl.pathname = url.pathname.slice(0, -1);
+      redirectUrl.search = url.search;
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: redirectUrl.toString(),
+          'Cache-Control': 'no-store',
+        },
+      });
     }
 
     if (path === '/api/admin/login' && request.method === 'POST') {
@@ -80,6 +83,10 @@ if (
 
     if (path === '/api/cms/state' && (request.method === 'PUT' || request.method === 'POST')) {
       return handleCmsStatePut(request, env);
+    }
+
+    if (path === '/api/cms/legal' && request.method === 'POST') {
+      return handleCmsLegalSyncPost(request, env);
     }
 
     if (path === '/api/cms/publish' && request.method === 'POST') {

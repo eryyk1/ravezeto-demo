@@ -28,6 +28,7 @@ const GONE_PATHS = [
   '/csr',
   '/70-uk-gambling-dens-not-on-gamstop-best-web-sites-of-july-2025',
   '/uk-non-gamstop-bookmakers',
+  '/impresszum/illust_csr',
   '/best-non-gamstop-casinos-in-typically-the-uk-2025',
   '/online-casino-transaction-methods-deposit-options-2025',
   '/category/egyeb',

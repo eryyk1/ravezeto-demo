@@ -3,6 +3,7 @@ import {
   fetchPublishedSnapshot,
   publishCmsState,
   saveAdminCmsState,
+  type LegalFields,
 } from './cmsApi';
 import { CONTENT_DEFAULTS_REVISION } from './constants';
 import { createDefaultContent } from './defaults';
@@ -593,6 +594,61 @@ class ContentStore {
     localStorage.removeItem(STORAGE_KEY_V2);
     localStorage.removeItem(STORAGE_KEY_V1);
     this.notify();
+  }
+
+  /**
+   * After the server's legal-only sync succeeded: mirror exactly the three legal
+   * fields into the local state. Nothing else is touched.
+   * - published: always set to the new text.
+   * - draft: set only if the local draft still equals the old local published
+   *   value (no unsaved/unpublished edit is overwritten).
+   */
+  applyLegalFromServer(legal: LegalFields) {
+    const next = {
+      jogiAdatvedelem: {
+        heroLead: legal.jogiAdatvedelem.heroLead,
+        bodyHtml: normalizeLegalHtml(legal.jogiAdatvedelem.bodyHtml),
+      },
+      jogiImpresszum: { bodyHtml: normalizeLegalHtml(legal.jogiImpresszum.bodyHtml) },
+    };
+    const published = { ...this.state.published };
+    const draft = { ...this.state.draft };
+
+    const oldAdat = this.state.published.jogiAdatvedelem;
+    const oldImp = this.state.published.jogiImpresszum;
+    const draftAdat = this.state.draft.jogiAdatvedelem;
+    const draftImp = this.state.draft.jogiImpresszum;
+
+    published.jogiAdatvedelem = { ...oldAdat, ...next.jogiAdatvedelem };
+    published.jogiImpresszum = { ...oldImp, ...next.jogiImpresszum };
+    draft.jogiAdatvedelem = {
+      heroLead:
+        draftAdat.heroLead === oldAdat.heroLead ? next.jogiAdatvedelem.heroLead : draftAdat.heroLead,
+      bodyHtml:
+        draftAdat.bodyHtml === oldAdat.bodyHtml ? next.jogiAdatvedelem.bodyHtml : draftAdat.bodyHtml,
+    };
+    draft.jogiImpresszum = {
+      ...draftImp,
+      bodyHtml: draftImp.bodyHtml === oldImp.bodyHtml ? next.jogiImpresszum.bodyHtml : draftImp.bodyHtml,
+    };
+
+    const ts = nowIso();
+    this.state = {
+      ...this.state,
+      published,
+      draft,
+      meta: { ...this.state.meta, lastModified: ts },
+      activity: [
+        {
+          id: createId('act'),
+          at: ts,
+          message: 'Jogi szövegek frissítve a szerveren (csak a 3 jogi mező)',
+          section: 'publish' as const,
+        },
+        ...this.state.activity,
+      ].slice(0, MAX_ACTIVITY),
+    };
+    this.persist();
   }
 
   getCmsState = (): CmsState => this.state;

@@ -7,6 +7,7 @@ import {
   readPublishedFromAssets,
   writeCmsState,
 } from '../../lib/cmsStorage.js';
+import { planLegalSync, readLegal, validateLegal } from '../../lib/legalHtml.js';
 
 async function requireAdmin(request, env) {
   return requireActiveAdmin(request, env);
@@ -84,6 +85,79 @@ export async function handleCmsPublishPost(request, env) {
     ok: true,
     published: buildPublishedPayload(state, state.meta?.publishedBuildRef ?? 'live'),
   });
+}
+
+/**
+ * Legal-only sync: copies exactly three fields
+ *   jogiAdatvedelem.heroLead, jogiAdatvedelem.bodyHtml, jogiImpresszum.bodyHtml
+ * from the snapshot deployed with this Worker (/cms/published.json) into the
+ * published KV state. Nothing else in KV is changed.
+ *
+ * - Admin only (same auth as publish).
+ * - Dry run by default: it only reports what would change. Pass {"apply": true}
+ *   to write.
+ * - The deployed text is validated first (balanced tables / valid nesting,
+ *   "Elemző sütik" section present, no obsolete GA4 ID) and refused with 422
+ *   otherwise.
+ * - A draft field is only updated when it still equals the old published value,
+ *   so unpublished admin edits are never overwritten.
+ */
+export async function handleCmsLegalSyncPost(request, env) {
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+
+  let body = {};
+  try {
+    const text = await request.text();
+    if (text.trim()) body = JSON.parse(text);
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+  const apply = body?.apply === true;
+
+  const state = await readCmsState(env);
+  if (!state?.published) {
+    return jsonResponse(
+      {
+        error:
+          'KV has no published CMS state, so there is nothing to update: the deployed static snapshot is already what visitors get.',
+      },
+      409,
+    );
+  }
+
+  const snapshot = await readPublishedFromAssets(env);
+  const legal = readLegal(snapshot?.published);
+  const problems = validateLegal(legal);
+  if (problems.length) {
+    return jsonResponse(
+      { error: 'The deployed legal text failed validation; nothing was changed.', problems },
+      422,
+    );
+  }
+
+  const now = new Date().toISOString();
+  const plan = planLegalSync(state, legal, {
+    now,
+    activityId: `act-legal-${Date.now().toString(36)}`,
+    message: 'Jogi szövegek frissítve a telepített verzióból (csak a 3 jogi mező)',
+  });
+
+  if (!apply || !plan.changed) {
+    return jsonResponse({
+      ok: true,
+      applied: false,
+      changed: plan.changed,
+      dryRun: !apply,
+      fields: plan.fields,
+    });
+  }
+
+  const result = await writeCmsState(env, plan.nextState);
+  if (!result.ok) {
+    return jsonResponse({ error: result.error }, 503);
+  }
+  return jsonResponse({ ok: true, applied: true, changed: true, fields: plan.fields, legal });
 }
 
 const UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
