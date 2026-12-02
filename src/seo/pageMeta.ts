@@ -51,6 +51,11 @@ const PAGE_META: Record<string, Omit<PageMeta, 'canonical'>> = {
     description:
       'Tudományos alapokon nyugvó online mérőeszköz a munkahelyi mentális egészség támogatására. Ismerje meg a Mentally-t.',
   },
+  '/mvuk': {
+    title: `Rávezető – MVÜK partnerkedvezmény`,
+    description:
+      'MVÜK-partnereknek kedvezményes, 4 órás csapatprogram: mentális kockázatfelmérés, ellenálló-képesség és az AI-szorongás kezelése, nettó 350.000 Ft / csoport.',
+  },
   '/kapcsolat': {
     title: `Rávezető – Kapcsolat`,
     description: `Lépjen kapcsolatba a Rávezető Projekt Kft.-vel: telefon, e-mail és ${company.address}, hétköznap 9 és 16 óra között.`,
@@ -87,6 +92,7 @@ const KNOWN_PATH_PREFIXES = [
   '/referenciak',
   '/palyazatok',
   '/mentally',
+  '/mvuk',
   '/kapcsolat',
   '/jogi',
 ] as const;

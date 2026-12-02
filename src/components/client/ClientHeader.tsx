@@ -1,5 +1,5 @@
 import { Link, NavLink } from 'react-router-dom';
-import { primaryNav } from '../../content/navigation';
+import { campaignNav, primaryNav } from '../../content/navigation';
 import { useClientMobileMenu } from '../../hooks/useClientMobileMenu';
 import ClientMobileMenu from './ClientMobileMenu';
 
@@ -29,6 +29,7 @@ export default function ClientHeader() {
             <a href="https://mentally.team" target="_blank" rel="noopener noreferrer">
               Mentally
             </a>
+            <NavLink to={campaignNav.path}>{campaignNav.label}</NavLink>
             <NavLink to="/kapcsolat" className="cta">
               Kapcsolat
             </NavLink>

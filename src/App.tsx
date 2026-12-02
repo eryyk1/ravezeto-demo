@@ -5,6 +5,7 @@ import HomePage from './pages/home/HomePage';
 import RolunkPage from './pages/rolunk/RolunkPage';
 import TanacsadasPage from './pages/tanacsadas/TanacsadasPage';
 import MentallyPage from './pages/mentally/MentallyPage';
+import MvukPage from './pages/mvuk/MvukPage';
 import FelnottkepzesPage from './pages/felnottkepzes/FelnottkepzesPage';
 import ReferenciakPage from './pages/referenciak/ReferenciakPage';
 import PalyazatokPage from './pages/palyazatok/PalyazatokPage';
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="referenciak" element={<ReferenciakPage />} />
         <Route path="palyazatok" element={<PalyazatokPage />} />
         <Route path="mentally" element={<MentallyPage />} />
+        <Route path="mvuk" element={<MvukPage />} />
         <Route path="kapcsolat" element={<KapcsolatPage />} />
         <Route path="jogi/*" element={<JogiPage />} />
 

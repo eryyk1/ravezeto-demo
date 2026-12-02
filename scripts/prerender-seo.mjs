@@ -50,6 +50,12 @@ const ROUTES = [
       'Tudományos alapokon nyugvó online mérőeszköz a munkahelyi mentális egészség támogatására. Ismerje meg a Mentally-t.',
   },
   {
+    path: '/mvuk',
+    title: 'RÁVezető – MVÜK partnerkedvezmény',
+    description:
+      'MVÜK-partnereknek kedvezményes, 4 órás csapatprogram: mentális kockázatfelmérés, ellenálló-képesség és az AI-szorongás kezelése, nettó 350.000 Ft / csoport.',
+  },
+  {
     path: '/kapcsolat',
     title: 'RÁVezető – Kapcsolat',
     description:

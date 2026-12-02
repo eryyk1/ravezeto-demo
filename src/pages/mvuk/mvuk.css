@@ -1,0 +1,91 @@
+/* MVÜK partnerkedvezmény — ported from Redesign 2026/final-mvuk.html.
+   Every rule is scoped to .mvuk-page with mv- class names, because page CSS
+   in this app is global (e.g. palyazatok.css styles .hero h1 .q1). */
+
+.mvuk-page {
+  --on-dark: #F2F3E8;
+  --on-dark-2: rgba(242, 243, 232, .72);
+  --hair-dark: rgba(242, 243, 232, .16);
+  --mv-ease: cubic-bezier(.16, 1, .3, 1);
+  hyphens: manual; /* as in the prototype: no automatic word breaks */
+}
+
+/* HERO – három kérdés */
+.mvuk-page .mv-hero{position:relative;overflow-x:clip;padding:10rem 0 4.5rem}
+.mvuk-page .mv-hero .wrap{position:relative;z-index:1}
+.mvuk-page .mv-hero h1{font-size:clamp(2.1rem,5vw,3.9rem);line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:1.1rem 0 1.8rem;text-wrap:balance}
+.mvuk-page .mv-q{display:block;opacity:0;transform:translateY(.35em);animation:mvQin .8s var(--mv-ease) forwards}
+.mvuk-page .mv-q1{animation-delay:.1s}
+.mvuk-page .mv-q2{color:var(--oliva-text);animation-delay:.45s;margin:.12em 0}
+.mvuk-page .mv-q3{color:var(--muted);font-weight:700;animation-delay:.8s}
+.mvuk-page .mv-q1 .marks>svg path{transition-delay:.9s}
+@keyframes mvQin{to{opacity:1;transform:none}}
+.mvuk-page .mv-hero-foot{display:flex;align-items:center;gap:1.5rem 3rem;flex-wrap:wrap}
+.mvuk-page .mv-lead{color:var(--ink);font-size:clamp(1.15rem,1.8vw,1.35rem);font-weight:700;font-family:'Urbanist',sans-serif;line-height:1.5;flex:1 1 22rem;max-width:34rem;margin:0}
+.mvuk-page .mv-cta-row{display:flex;align-items:center;gap:1.8rem;flex-wrap:wrap;flex:none}
+@media(max-width:36rem){.mvuk-page .mv-cta-row{flex:1 1 100%;gap:1rem 1.8rem}}
+.mvuk-page .mv-nw{white-space:nowrap}
+
+/* MIT KAPSZ ÉRTE? */
+.mvuk-page .mv-gets-sec{padding:3rem 0 6rem}
+.mvuk-page .mv-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:3.5rem;align-items:start}
+.mvuk-page .mv-side{position:sticky;top:8rem}
+.mvuk-page .mv-side h2{font-size:clamp(1.9rem,3.4vw,2.6rem);font-weight:800;line-height:1.1;margin:0 0 1.1rem}
+.mvuk-page .mv-intro{color:var(--muted);font-size:1.1rem;max-width:22rem;margin:0}
+.mvuk-page .mv-intro strong{color:var(--ink);font-weight:700}
+.mvuk-page .mv-gets{list-style:none;margin:0;padding:0;border-bottom:1px solid var(--hair)}
+.mvuk-page .mv-gets li{display:grid;grid-template-columns:2.4rem minmax(0,1fr);gap:.6rem;padding:1.7rem 0;border-top:1px solid var(--hair);font-size:1.15rem;line-height:1.65;max-width:42rem}
+.mvuk-page .mv-gets li::before{content:"›";font-family:'Urbanist',sans-serif;font-weight:800;font-size:2rem;line-height:1;color:var(--gold);transition:transform .4s var(--mv-ease)}
+.mvuk-page .mv-gets li:hover::before{transform:translateX(.3rem)}
+.mvuk-page .mv-gets strong{font-weight:700}
+
+/* AJÁNLAT – az oldal egyetlen sötét sávja */
+.mvuk-page .mv-offer{position:relative;background:var(--oliva-d);color:var(--on-dark);border-radius:2rem 2rem 0 0;box-shadow:0 -14px 34px rgba(45,52,54,.1);padding:5.5rem 0 7.5rem;overflow:hidden}
+.mvuk-page .mv-offer::after{content:"%";font-family:'Fraunces',serif;font-style:italic;font-weight:500;position:absolute;right:-1.5rem;top:50%;transform:translateY(-50%);font-size:clamp(14rem,30vw,24rem);line-height:1;color:var(--gold);opacity:.05;pointer-events:none}
+.mvuk-page .mv-offer .wrap{position:relative;z-index:1}
+.mvuk-page .mv-offer-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4rem;align-items:center}
+.mvuk-page .mv-offer p{margin:0}
+.mvuk-page .mv-label{font-family:'Urbanist',sans-serif;font-weight:700;font-size:.8rem;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);margin-bottom:1.6rem !important}
+.mvuk-page .mv-label::before{content:"› "}
+.mvuk-page .mv-was{color:var(--on-dark-2);font-size:1.05rem;margin-bottom:.4rem !important}
+.mvuk-page .mv-was s{text-decoration-color:var(--gold);text-decoration-thickness:2px}
+.mvuk-page .mv-now{font-family:'Urbanist',sans-serif;line-height:1;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.5em}
+.mvuk-page .mv-pre{flex-basis:100%;margin:1.2rem 0 .5rem}
+.mvuk-page .mv-pre,.mvuk-page .mv-per{font-weight:700;font-size:clamp(1.1rem,1.8vw,1.4rem);color:var(--on-dark-2)}
+.mvuk-page .mv-now b{font-weight:800;font-size:clamp(3rem,7.4vw,5.4rem);letter-spacing:-.035em;color:var(--gold);font-variant-numeric:tabular-nums}
+.mvuk-page .mv-save{margin-top:1.8rem !important;font-family:'Urbanist',sans-serif;font-weight:700;font-size:1.25rem;color:var(--on-dark)}
+.mvuk-page .mv-circ{position:relative;display:inline-block;padding:.1em .45em;margin:0 .75em 0 .2em;color:var(--gold);font-weight:800}
+.mvuk-page .mv-circ svg{position:absolute;inset:-22% -10%;width:120%;height:144%;overflow:visible;pointer-events:none;filter:url(#skrough2)}
+.mvuk-page .mv-circ svg path{fill:none;stroke:var(--gold);stroke-width:3;stroke-linecap:round;opacity:.9;stroke-dasharray:520;stroke-dashoffset:520;transition:stroke-dashoffset 1.3s var(--mv-ease) .5s}
+.mvuk-page .mv-price.in .mv-circ svg path{stroke-dashoffset:0}
+.mvuk-page .mv-terms{list-style:none;margin:0 0 2.2rem;padding:0;border-bottom:1px solid var(--hair-dark)}
+.mvuk-page .mv-terms li{border-top:1px solid var(--hair-dark);padding:1rem 0;font-family:'Urbanist',sans-serif;font-weight:600;font-size:1.1rem;color:var(--on-dark)}
+.mvuk-page .mv-terms li b{color:var(--gold);font-weight:800}
+.mvuk-page .mv-offer .btn{background:var(--gold);color:var(--oliva-d);font-weight:800}
+.mvuk-page .mv-offer .btn:hover{background:var(--on-dark);color:var(--oliva-d)}
+.mvuk-page .mv-alt{margin-top:1rem !important;font-size:.95rem;color:var(--on-dark-2)}
+.mvuk-page .mv-alt a{color:var(--on-dark);border-bottom:1px solid var(--gold);padding-bottom:1px}
+.mvuk-page .mv-alt a:hover{color:var(--gold)}
+.mvuk-page .mv-offer :focus-visible{outline-color:var(--gold)}
+
+/* BEMUTATKOZÓ SOR – krém lap, rárímel a sötét sáv ívére */
+.mvuk-page .mv-about-sec{position:relative;z-index:1;background:var(--bg);border-radius:2rem 2rem 0 0;margin-top:-2rem;padding:4.5rem 0 2rem}
+.mvuk-page .mv-about{text-align:center}
+.mvuk-page .mv-about p{font-family:'Urbanist',sans-serif;font-weight:600;font-size:clamp(1.15rem,2.1vw,1.45rem);line-height:1.6;max-width:46rem;margin:0 auto 1.1rem}
+.mvuk-page .mv-about a{color:var(--oliva-text);font-family:'Urbanist',sans-serif;font-weight:800;white-space:nowrap}
+.mvuk-page .mv-about a:hover{color:var(--ink)}
+.mvuk-page .mv-chev{width:2.1rem;height:auto;color:var(--gold);display:block;margin:0 auto .9rem}
+
+@media(max-width:56rem){
+  .mvuk-page .mv-hero{padding:7.5rem 0 3.5rem}
+  .mvuk-page .mv-split{grid-template-columns:1fr;gap:1.6rem}
+  .mvuk-page .mv-side{position:static}
+  .mvuk-page .mv-intro{max-width:none}
+  .mvuk-page .mv-gets li{font-size:1.05rem;grid-template-columns:2rem minmax(0,1fr);padding:1.4rem 0}
+  .mvuk-page .mv-offer{padding:4rem 0 6rem}
+  .mvuk-page .mv-offer-grid{grid-template-columns:1fr;gap:2.8rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .mvuk-page .mv-q{opacity:1 !important;transform:none !important;animation:none !important}
+  .mvuk-page .mv-circ svg path{stroke-dashoffset:0 !important;transition:none !important}
+}
