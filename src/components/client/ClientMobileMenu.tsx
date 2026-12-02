@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { primaryNav } from '../../content/navigation';
+import { campaignNav, primaryNav } from '../../content/navigation';
 
 type ClientMobileMenuProps = {
   id: string;
@@ -21,6 +21,9 @@ export default function ClientMobileMenu({ id, onLinkClick }: ClientMobileMenuPr
         <a href="https://mentally.team" target="_blank" rel="noopener noreferrer" onClick={onLinkClick}>
           Mentally
         </a>
+        <Link to={campaignNav.path} onClick={onLinkClick}>
+          {campaignNav.label}
+        </Link>
         <Link to="/kapcsolat" className="mcta" onClick={onLinkClick}>
           Kapcsolat
         </Link>

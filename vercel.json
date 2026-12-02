@@ -800,6 +800,10 @@
       "destination": "/mentally/index.html"
     },
     {
+      "source": "/mvuk",
+      "destination": "/mvuk/index.html"
+    },
+    {
       "source": "/kapcsolat",
       "destination": "/kapcsolat/index.html"
     },

@@ -7,6 +7,9 @@ export const primaryNav = [
   { label: 'Pályázatok', path: '/palyazatok' },
 ] as const;
 
+/** Time-limited campaign page, shown after Mentally in the header (until 2027-03-31). */
+export const campaignNav = { label: 'MVÜK partnerkedvezmény', path: '/mvuk' } as const;
+
 export const footerNav = {
   services: [
     { label: 'Szervezetfejlesztés', path: '/tanacsadas/szervezetfejlesztes' },

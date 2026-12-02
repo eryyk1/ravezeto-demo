@@ -511,3 +511,8 @@ footer .eu-slot span {
   }
 }
 .eu-band__img{display:block;max-height:3.4rem;width:auto;max-width:100%;object-fit:contain}
+
+/* Header: denser nav for the extra MVÜK item (2026-12-02) */
+header nav a{white-space:nowrap}
+@media(max-width:70rem){header nav{gap:.8rem}header nav a{font-size:.82rem}}
+@media(max-width:60rem){header nav a:not(.cta){display:none}.menu-btn{display:flex}.nav nav{margin-left:auto;margin-right:.5rem}}

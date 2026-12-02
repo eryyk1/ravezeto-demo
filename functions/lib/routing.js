@@ -34,6 +34,7 @@ export const PRERENDER_ROUTES = new Set([
   '/referenciak',
   '/palyazatok',
   '/mentally',
+  '/mvuk',
   '/kapcsolat',
   '/jogi/adatvedelem',
   '/jogi/impresszum',
