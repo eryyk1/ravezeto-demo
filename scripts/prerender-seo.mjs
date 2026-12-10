@@ -85,7 +85,7 @@ const ORG_JSON_LD = {
   '@context': 'https://schema.org',
   '@type': ['Organization', 'EducationalOrganization'],
   name: 'Rávezető Projekt Kft.',
-  telephone: '+36 70 513 4128',
+  telephone: ['+36 1 798 8033', '+36 70 513 4128'],
   legalName:
     'Rávezető Projekt Tanácsadó és Szolgáltató Korlátolt Felelősségű Társaság',
   url: siteUrl,
