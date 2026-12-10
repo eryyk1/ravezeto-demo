@@ -1,6 +1,6 @@
 # Rávezető – tracking, consent and conversion setup
 
-Container: `GTM-NXJSF6TM` · GA4: `G-MMP1081H72` · The previous GA4 ID is obsolete and must not appear anywhere.
+Container: `G-MMP1081H72` – the "Rávezető" Google tag container with Tag Manager features (tagmanager.google.com), loaded with `gtm.js?id=G-MMP1081H72`. The same ID is the GA4 destination. The classic `GTM-NXJSF6TM` container is no longer loaded. The previous GA4 ID is obsolete and must not appear anywhere.
 
 Status: the **code** side is implemented. Nothing below under "GTM" has been created or published by Claude; it must be configured in the GTM/GA4 accounts and tested there.
 
@@ -8,7 +8,7 @@ Status: the **code** side is implemented. Nothing below under "GTM" has been cre
 
 | Piece | File | Behaviour |
 |---|---|---|
-| Consent defaults + GTM loader | `index.html` | `gtag('consent','default', …all 7 signals denied, wait_for_update 500)` runs first, then the single GTM loader and noscript iframe. No GA4 / Ads / Meta ID is hardcoded. |
+| Consent defaults + GTM loader | `index.html` | `gtag('consent','default', …all 7 signals denied, wait_for_update 500)` runs first, then the single container loader (`gtm.js?id=G-MMP1081H72` + `gtag('js', …)`, the snippet from the container's install instructions; it has no noscript iframe). No other GA4 / Ads / Meta ID is hardcoded. |
 | Cookie banner | `src/components/client/ClientLayout.tsx` | Stores `{analytics}` in `localStorage` key `ravezeto_cookie_consent_v1`; re-applies it on every full page load; `consent update` only after a click or a stored choice. `ad_storage`, `ad_user_data`, `ad_personalization` are always `denied` (no marketing option exists). |
 | Event helper | `src/utils/tracking.ts` | `trackEvent()` pushes to `dataLayer`; whitelists parameters and drops any value that looks like an e-mail address or phone number. |
 | SPA page views + clicks | `src/components/tracking/TrackingManager.tsx` | `page_view` once per route (first load included, deferred one tick so `document.title` is final, StrictMode-safe). One delegated click listener: `tel:` → `phone_click`, `mailto:` → `email_click`, `a.btn` / `button.btn` / `[data-cta-name]` → `cta_click` (submit buttons excluded). |
@@ -87,4 +87,4 @@ Needed from you: a valid **Pixel ID**. Nothing is installed without it.
 2. Configure and publish the GTM container (section 2A) only after the Preview test passes.
 3. GA4 Admin: enhanced measurement settings and key event as above.
 4. Production: repeat the test sequence on `https://ravezeto.hu` in a private window; check GA4 Realtime/DebugView.
-5. Search the deployed HTML for the obsolete GA4 ID (must be absent) and for `GTM-NXJSF6TM` (script + noscript, once each).
+5. Search the deployed HTML for the obsolete GA4 ID (must be absent) and for `G-MMP1081H72` (in the loader script, once).
