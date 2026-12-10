@@ -17,6 +17,7 @@
     "verify:legal": "node scripts/verify-legal-html.mjs && node scripts/verify-legal-content.mjs",
     "verify:legal-sync": "node scripts/verify-legal-sync.mjs",
     "verify:tracking": "node scripts/verify-tracking.mjs",
+    "verify:consent": "node scripts/verify-consent.mjs",
     "verify:admin-auth-worker": "node scripts/verify-admin-auth-worker.mjs"
   },
   "dependencies": {

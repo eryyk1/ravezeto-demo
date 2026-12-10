@@ -111,10 +111,11 @@ function pushConsentUpdate(analyticsGranted: boolean, marketingGranted: boolean)
   const ads = marketingGranted ? 'granted' : 'denied';
   const consentState = {
     analytics_storage: analyticsGranted ? 'granted' : 'denied',
-    // Marketing = Google Ads conversion measurement.
+    // Marketing = Google Ads conversion measurement only. No remarketing, so
+    // ad_personalization is never granted (same in index.html).
     ad_storage: ads,
     ad_user_data: ads,
-    ad_personalization: ads,
+    ad_personalization: 'denied',
   };
 
   if (typeof w.gtag === 'function') {

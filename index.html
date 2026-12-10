@@ -26,12 +26,17 @@
         try {
           var c = JSON.parse(localStorage.getItem("ravezeto_cookie_consent_v1") || "null");
           if (!c || typeof c.analytics !== "boolean") return;
-          var ads = c.version === 2 && c.marketing === true ? "granted" : "denied";
+          // Accept exactly what readStoredConsent() accepts: version 2 with a
+          // marketing flag, or version 1 (stored before that category existed).
+          var v2 = c.version === 2 && typeof c.marketing === "boolean";
+          if (!v2 && c.version !== 1) return;
+          var ads = v2 && c.marketing ? "granted" : "denied";
           gtag("consent", "update", {
             analytics_storage: c.analytics ? "granted" : "denied",
             ad_storage: ads,
             ad_user_data: ads,
-            ad_personalization: ads,
+            // Conversion measurement only, no remarketing.
+            ad_personalization: "denied",
           });
         } catch (e) {}
       })();
