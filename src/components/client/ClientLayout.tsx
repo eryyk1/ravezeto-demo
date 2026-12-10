@@ -43,10 +43,20 @@ function ClientSvgFilters() {
 
 const CONSENT_STORAGE_KEY = 'ravezeto_cookie_consent_v1';
 
+// The key keeps its v1 name; the stored `version` field tells the formats apart.
+// index.html reads the same key before GTM loads, so keep the two in step.
 type StoredConsent = {
-  version: 1;
+  version: 2;
   analytics: boolean;
+  marketing: boolean;
   updatedAt: string;
+};
+
+type ConsentChoice = {
+  analytics: boolean;
+  marketing: boolean;
+  /** Stored before the marketing category existed (version 1): ask again. */
+  outdated: boolean;
 };
 
 type ConsentWindow = {
@@ -54,17 +64,17 @@ type ConsentWindow = {
   gtag?: (...args: unknown[]) => void;
 };
 
-function readStoredConsent(): StoredConsent | null {
+function readStoredConsent(): ConsentChoice | null {
   try {
     const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredConsent> | null;
-    if (parsed && parsed.version === 1 && typeof parsed.analytics === 'boolean') {
-      return {
-        version: 1,
-        analytics: parsed.analytics,
-        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
-      };
+    const parsed = JSON.parse(raw) as { version?: unknown; analytics?: unknown; marketing?: unknown } | null;
+    if (!parsed || typeof parsed.analytics !== 'boolean') return null;
+    if (parsed.version === 2 && typeof parsed.marketing === 'boolean') {
+      return { analytics: parsed.analytics, marketing: parsed.marketing, outdated: false };
+    }
+    if (parsed.version === 1) {
+      return { analytics: parsed.analytics, marketing: false, outdated: true };
     }
   } catch {
     /* storage unavailable or corrupt value: treat as no stored choice */
@@ -72,11 +82,12 @@ function readStoredConsent(): StoredConsent | null {
   return null;
 }
 
-function writeStoredConsent(analytics: boolean): void {
+function writeStoredConsent(analytics: boolean, marketing: boolean): void {
   try {
     const value: StoredConsent = {
-      version: 1,
+      version: 2,
       analytics,
+      marketing,
       updatedAt: new Date().toISOString(),
     };
     window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(value));
@@ -93,16 +104,17 @@ function writeStoredConsent(analytics: boolean): void {
  * `arguments`-style command ourselves (GTM only treats Arguments objects,
  * not plain arrays, as gtag commands).
  */
-function pushConsentUpdate(analyticsGranted: boolean): void {
+function pushConsentUpdate(analyticsGranted: boolean, marketingGranted: boolean): void {
   const w = window as unknown as ConsentWindow;
   w.dataLayer = w.dataLayer || [];
 
+  const ads = marketingGranted ? 'granted' : 'denied';
   const consentState = {
     analytics_storage: analyticsGranted ? 'granted' : 'denied',
-    // No advertising / marketing features are offered, so these always stay denied.
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
+    // Marketing = Google Ads conversion measurement.
+    ad_storage: ads,
+    ad_user_data: ads,
+    ad_personalization: ads,
   };
 
   if (typeof w.gtag === 'function') {
@@ -119,7 +131,7 @@ function pushConsentUpdate(analyticsGranted: boolean): void {
   // Plain event so GTM triggers can react to the choice if needed.
   w.dataLayer.push({
     event: 'cookie_consent_update',
-    cookie_consent: { analytics: analyticsGranted, marketing: false },
+    cookie_consent: { analytics: analyticsGranted, marketing: marketingGranted },
   });
 }
 
@@ -234,6 +246,7 @@ function CookieConsent() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'main' | 'preferences'>('main');
   const [analyticsDraft, setAnalyticsDraft] = useState(false);
+  const [marketingDraft, setMarketingDraft] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const shouldFocusRef = useRef(false);
   const initialisedRef = useRef(false);
@@ -252,7 +265,10 @@ function CookieConsent() {
     if (stored) {
       setHasChoice(true);
       setAnalyticsDraft(stored.analytics);
-      pushConsentUpdate(stored.analytics);
+      setMarketingDraft(stored.marketing);
+      pushConsentUpdate(stored.analytics, stored.marketing);
+      // A choice made before the marketing category existed: ask once more.
+      if (stored.outdated) setOpen(true);
     } else {
       setOpen(true);
     }
@@ -267,10 +283,10 @@ function CookieConsent() {
     }
   }, [open, view]);
 
-  const save = useCallback((analytics: boolean) => {
+  const save = useCallback((analytics: boolean, marketing: boolean) => {
     const previouslyGranted = readStoredConsent()?.analytics === true;
-    writeStoredConsent(analytics);
-    pushConsentUpdate(analytics);
+    writeStoredConsent(analytics, marketing);
+    pushConsentUpdate(analytics, marketing);
     // The page view fired while analytics consent was still denied was blocked
     // by the consent-gated GA4 tags. Re-send it once, only when consent flips
     // from not-granted to granted, so the page the visitor is on is counted
@@ -283,6 +299,7 @@ function CookieConsent() {
       });
     }
     setAnalyticsDraft(analytics);
+    setMarketingDraft(marketing);
     setHasChoice(true);
     setOpen(false);
     setView('main');
@@ -291,6 +308,7 @@ function CookieConsent() {
   const reopen = useCallback(() => {
     const stored = readStoredConsent();
     setAnalyticsDraft(stored ? stored.analytics : false);
+    setMarketingDraft(stored ? stored.marketing : false);
     shouldFocusRef.current = true;
     setView('preferences');
     setOpen(true);
@@ -334,19 +352,20 @@ function CookieConsent() {
               </h2>
               <p id="rv-cc-desc" className="rv-cc-text">
                 Weboldalunk a működéshez szükséges sütiket mindig használja. Az elemző
-                (analitikai) sütiket csak a hozzájárulásoddal engedélyezzük, hogy
-                megérthessük, hogyan használják az oldalt, és fejleszthessük azt. A
-                döntésedet bármikor módosíthatod.
+                (analitikai) és a marketing sütiket csak az Ön hozzájárulásával
+                engedélyezzük: az elemzők segítenek megérteni, hogyan használják az oldalt,
+                a marketing sütik pedig hirdetéseink eredményességét mérik. Döntését
+                bármikor módosíthatja.
               </p>
               <div className="rv-cc-actions">
                 <button
                   type="button"
                   className="rv-cc-btn rv-cc-btn--primary"
-                  onClick={() => save(true)}
+                  onClick={() => save(true, true)}
                 >
                   Összes elfogadása
                 </button>
-                <button type="button" className="rv-cc-btn" onClick={() => save(false)}>
+                <button type="button" className="rv-cc-btn" onClick={() => save(false, false)}>
                   Csak szükséges
                 </button>
                 <button type="button" className="rv-cc-btn" onClick={openPreferences}>
@@ -360,7 +379,7 @@ function CookieConsent() {
                 Cookie-beállítások
               </h2>
               <p id="rv-cc-desc" className="rv-cc-text">
-                Itt eldöntheted, mely sütik használatát engedélyezed.
+                Itt eldöntheti, mely sütik használatát engedélyezi.
               </p>
 
               <label className="rv-cc-option rv-cc-option--locked">
@@ -388,18 +407,33 @@ function CookieConsent() {
                 </div>
               </label>
 
+              <label className="rv-cc-option">
+                <input
+                  type="checkbox"
+                  checked={marketingDraft}
+                  onChange={(event) => setMarketingDraft(event.target.checked)}
+                />
+                <div>
+                  <strong>Marketing sütik</strong>
+                  <span>
+                    Hirdetéseink eredményességét mérik, például hogy egy hirdetés után
+                    érkezett-e kapcsolatfelvétel (Google Ads).
+                  </span>
+                </div>
+              </label>
+
               <div className="rv-cc-actions">
                 <button
                   type="button"
                   className="rv-cc-btn rv-cc-btn--primary"
-                  onClick={() => save(analyticsDraft)}
+                  onClick={() => save(analyticsDraft, marketingDraft)}
                 >
                   Beállítások mentése
                 </button>
-                <button type="button" className="rv-cc-btn" onClick={() => save(true)}>
+                <button type="button" className="rv-cc-btn" onClick={() => save(true, true)}>
                   Összes elfogadása
                 </button>
-                <button type="button" className="rv-cc-btn" onClick={() => save(false)}>
+                <button type="button" className="rv-cc-btn" onClick={() => save(false, false)}>
                   Csak szükséges
                 </button>
               </div>

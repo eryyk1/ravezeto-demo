@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { PalyazatokSettings } from '../../services/content/types';
+import { createEventId, trackEvent } from '../../utils/tracking';
 import { palyazatokForm } from './palyazatokContent';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -56,7 +57,7 @@ export default function PalyazatokForm({ content }: PalyazatokFormProps) {
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [statusMessage, setStatusMessage] = useState('');
 
-  const endpoint = palyazatokForm.formspreeEndpoint?.trim();
+  const endpoint = palyazatokForm.submitEndpoint.trim();
 
   function updateField(field: keyof FormValues, value: string) {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -95,17 +96,27 @@ export default function PalyazatokForm({ content }: PalyazatokFormProps) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          form: 'palyazat',
           name: values.name.trim(),
           email: values.email.trim(),
           phone: values.phone.trim(),
           company: values.company.trim(),
           message: values.message.trim(),
-          _subject: 'Pályázatok – kapcsolatfelvétel',
-          _gotcha: values.website,
+          website: values.website,
         }),
       });
 
-      if (!response.ok) throw new Error('submit failed');
+      const payload = await response.json().catch(() => ({} as Record<string, unknown>));
+      // Confirmed success only: HTTP 2xx and the API's explicit { ok: true }.
+      if (!response.ok || payload.ok !== true) throw new Error('submit failed');
+
+      trackEvent('generate_lead', {
+        form_id: 'palyazat',
+        form_name: 'palyazat',
+        page_location: window.location.href,
+        page_title: document.title,
+        event_id: createEventId(),
+      });
 
       setSubmitState('success');
       setStatusMessage(palyazatokForm.messages.success);

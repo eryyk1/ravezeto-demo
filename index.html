@@ -20,6 +20,21 @@
         security_storage: "denied",
         wait_for_update: 500,
       });
+      // Returning visitor: re-apply the stored choice before GTM loads.
+      // Same storage key and format as CookieConsent in ClientLayout.tsx.
+      (function () {
+        try {
+          var c = JSON.parse(localStorage.getItem("ravezeto_cookie_consent_v1") || "null");
+          if (!c || typeof c.analytics !== "boolean") return;
+          var ads = c.version === 2 && c.marketing === true ? "granted" : "denied";
+          gtag("consent", "update", {
+            analytics_storage: c.analytics ? "granted" : "denied",
+            ad_storage: ads,
+            ad_user_data: ads,
+            ad_personalization: ads,
+          });
+        } catch (e) {}
+      })();
     </script>
     <!-- End Google Consent Mode v2 defaults -->
 

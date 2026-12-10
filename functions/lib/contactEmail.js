@@ -1,11 +1,15 @@
 const CONTACT_TO = 'info@ravezeto.hu';
+const PALYAZAT_TO = 'kepzes@ravezeto.hu';
 const CONTACT_SUBJECT = 'Új kapcsolatfelvétel – Rávezető weboldal';
+const PALYAZAT_SUBJECT = 'Pályázatok – kapcsolatfelvétel – Rávezető weboldal';
 /** Verified Resend domain sender; override with CONTACT_FROM_EMAIL env var if needed. */
 const DEFAULT_CONTACT_FROM = 'Rávezető weboldal <weboldal@ravezeto.hu>';
 
-function buildEmailText({ name, email, phone, message }) {
+function buildEmailText({ form, name, email, phone, company, message }) {
   const lines = [
-    'Új kapcsolatfelvételi üzenet érkezett a Rávezető weboldalról.',
+    form === 'palyazat'
+      ? 'Új jelentkezés érkezett a Rávezető weboldal Pályázatok oldaláról.'
+      : 'Új kapcsolatfelvételi üzenet érkezett a Rávezető weboldalról.',
     '',
     `Név: ${name}`,
     `E-mail: ${email}`,
@@ -14,8 +18,13 @@ function buildEmailText({ name, email, phone, message }) {
   if (phone) {
     lines.push(`Telefonszám: ${phone}`);
   }
+  if (company) {
+    lines.push(`Cég: ${company}`);
+  }
 
-  lines.push('', 'Üzenet:', message);
+  if (message) {
+    lines.push('', 'Üzenet:', message);
+  }
   return lines.join('\n');
 }
 
@@ -40,9 +49,9 @@ export async function sendContactEmail(env, payload) {
     },
     body: JSON.stringify({
       from,
-      to: [CONTACT_TO],
+      to: [payload.form === 'palyazat' ? PALYAZAT_TO : CONTACT_TO],
       reply_to: payload.email,
-      subject: CONTACT_SUBJECT,
+      subject: payload.form === 'palyazat' ? PALYAZAT_SUBJECT : CONTACT_SUBJECT,
       text: buildEmailText(payload),
     }),
   });
