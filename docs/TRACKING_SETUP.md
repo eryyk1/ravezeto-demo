@@ -34,18 +34,19 @@ Status: the **code** side is implemented. Nothing below under "GTM" has been cre
 
 **Variables** (Data Layer Variable, version 2): `DLV - page_location`, `page_path`, `page_title`, `form_id`, `form_name`, `cta_name`, `cta_destination`, `link_type`, `event_id`.
 
-**Tags**
-1. **Google tag – GA4** – type *Google tag*, Tag ID `G-MMP1081H72`, trigger *Initialization – All Pages*. Configuration parameter `send_page_view` = `false` (the site sends its own `page_view`). *Advanced settings → Consent settings → Require additional consent*: `analytics_storage`.
-2. **GA4 – page_view** – *Google Analytics: GA4 Event*, Google tag `G-MMP1081H72`, event name `page_view`, params `page_location`, `page_title`. Trigger: *Custom Event* `page_view`.
-3. **GA4 – form_start**, **GA4 – generate_lead**, **GA4 – phone_click**, **GA4 – email_click**, **GA4 – cta_click** – same type, event name = the dataLayer event, params from the table above, trigger *Custom Event* with that exact name. Consent: `analytics_storage`.
+**Tags** (as built and tested in Preview on 2026-12-10/11)
+1. **Google Analytics G-MMP1081H72** – the system tag of type *Google Analytics* that the container already has. It connects the GA4 web stream to the container: **do not delete it**. Without it the GA4 event tags fire with status "Succeeded" but nothing is sent (Tag Assistant → *Hits sent* stays empty). Settings: configuration parameter `send_page_view` = `false` (the site sends its own `page_view`); *Advanced settings → Consent settings → Require additional consent*: `analytics_storage`; triggers *Initialization - Support Legacy Config Behavior* **and** *Custom Event* `cookie_consent_update` (so it starts when a new visitor accepts; a tag blocked by consent at Initialization does not fire later by itself).
+2. **GA4 – események** – one *Google Analytics: GA4 Event* tag for all six events: measurement ID `G-MMP1081H72`, event name `{{Event}}`, params `page_location`, `page_title`, `form_id`, `form_name`, `cta_name`, `cta_destination`, `link_type` from the Data Layer Variables. Trigger: *Custom Event* with regex matching, `^(page_view|form_start|generate_lead|phone_click|email_click|cta_click)$`. Consent: `analytics_storage`.
 
-**Do not** create a second page-view trigger (History Change, "All Pages" on a GA4 event tag, or a trigger on `cookie_consent_update`): each would duplicate page views.
+A separate *Google tag* type tag for the same ID is not needed next to the system tag (the workspace has one, paused).
+
+**Do not** create a second page-view trigger (History Change, "All Pages" on a GA4 event tag, or a `cookie_consent_update` trigger on a GA4 **event** tag): each would duplicate page views.
 
 **GA4 property** (Admin → Data streams → web stream → Enhanced measurement): switch **off** *Page changes based on browser history events* and *Form interactions* (they duplicate `page_view` / `form_start`). Mark `generate_lead` as a **key event**.
 
 **Consent mode choice:** the steps above use *basic* mode (tags are blocked until `analytics_storage` is granted, no cookieless pings). If you instead want *advanced* mode (cookieless pings before consent), remove the additional-consent requirement **and** update the privacy policy first; the late-consent `page_view` re-send would then double-count the first page.
 
-**Publish:** Preview mode on `https://ravezeto.hu` → confirm the sequence below → Submit → name the version "GA4 + consent".
+**Publish:** the live site does not load this container until the new loader is deployed, so run Preview against a local dev server (`npm run dev`, then Tag Assistant → `http://localhost:<port>`; browser tracker blocking must be off) → confirm the sequence below → Submit → name the version "GA4 + consent". Publish **before** deploying the code: the currently published version is the default Google tag, which sends cookieless pings before consent. Not verified: whether the live `GTM-NXJSF6TM` container, which loads the same Google tag, picks up the newly published version before the deploy. Check this before publishing.
 
 ### B. When Google Ads IDs are available
 
@@ -83,8 +84,8 @@ Needed from you: a valid **Pixel ID**. Nothing is installed without it.
 
 ## 5. Deployment and production checklist
 
-1. Deploy the code (build, then your usual Cloudflare deploy).
-2. Configure and publish the GTM container (section 2A) only after the Preview test passes.
-3. GA4 Admin: enhanced measurement settings and key event as above.
+1. Preview the container workspace against a local dev server (section 2A) and publish it only after the test passes.
+2. Deploy the code (build, then your usual Cloudflare deploy).
+3. GA4 Admin, together with the deploy and not earlier: enhanced measurement settings and key event as above. Until the deploy, the live site's page views on route changes come from that enhanced measurement.
 4. Production: repeat the test sequence on `https://ravezeto.hu` in a private window; check GA4 Realtime/DebugView.
 5. Search the deployed HTML for the obsolete GA4 ID (must be absent) and for `G-MMP1081H72` (in the loader script, once).
