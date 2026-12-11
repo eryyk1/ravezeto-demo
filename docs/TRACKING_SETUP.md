@@ -79,7 +79,7 @@ Needed from you: a valid **Pixel ID**. Nothing is installed without it.
 4. Navigate within the site: one `page_view` per route, correct title.
 5. Reload with stored consent: update applied once, one `page_view`.
 6. `/kapcsolat`: focus a field → one `form_start`; submit with errors → no event; successful submit → one `generate_lead`; submit while the server fails → none.
-7. Click phone / e-mail links → `phone_click` / `email_click` without number or address; click a `.btn` link → `cta_click`.
+7. Click phone / e-mail links → `phone_click` / `email_click` without number or address; click a `.btn` link or the *Kapcsolat* link in the header / mobile menu (marked with `data-cta-name`) → `cta_click`.
 8. Confirm in GA4 DebugView that no parameter contains personal data.
 
 ## 5. Deployment and production checklist
