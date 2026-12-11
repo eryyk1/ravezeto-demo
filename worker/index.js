@@ -14,9 +14,10 @@ import {
 } from '../functions/api/cms/handlers.js';
 import {
   isGonePath,
-  PRERENDER_ROUTES,
+  isKnownPagePath,
   goneResponse,
   normalizePath,
+  prerenderShellPath,
 } from '../functions/lib/routing.js';
 
 export default {
@@ -102,6 +103,35 @@ export default {
       if (fromR2) return fromR2;
     }
 
-    return env.ASSETS.fetch(request);
+    const isRead = request.method === 'GET' || request.method === 'HEAD';
+
+    // Per-route head (title, description, canonical, og:url) for clients without JS.
+    const shellPath = isRead ? prerenderShellPath(path) : null;
+    if (shellPath) {
+      const shellUrl = new URL(request.url);
+      shellUrl.pathname = shellPath;
+      shellUrl.search = '';
+      const shell = await env.ASSETS.fetch(new Request(shellUrl, request));
+      if (shell.status !== 404) return shell;
+    }
+
+    const response = await env.ASSETS.fetch(request);
+
+    // The SPA fallback answers unknown paths with index.html and 200 (soft 404).
+    // Keep the body (React shows its not-found page) but send a real 404 status.
+    const contentType = response.headers.get('Content-Type') || '';
+    if (
+      isRead &&
+      response.status === 200 &&
+      contentType.includes('text/html') &&
+      !isKnownPagePath(path)
+    ) {
+      const headers = new Headers(response.headers);
+      headers.delete('ETag');
+      headers.set('Cache-Control', 'no-store');
+      return new Response(response.body, { status: 404, statusText: 'Not Found', headers });
+    }
+
+    return response;
   },
 };
