@@ -22,6 +22,7 @@ The older buttons "A kódban szereplő legújabb szöveg betöltése az űrlapba
 - `npm run verify:legal` – table balance, tag nesting, section numbering, snapshot == generated defaults.
 - `npm run verify:legal-sync` – runs the real Worker against a fake KV (apply, no-op, guards, spam-URL 410s, real routes).
 - `npm run verify:tracking` – tracking helper unit checks (PII filter, `event_id`).
+- `npm run verify:consent` – the Consent Mode block in `index.html` and the banner's consent code on stored choices.
 - `node scripts/live-audit.mjs [origin]` – read-only audit of the deployed site.
 
 ## Retired / spam URLs

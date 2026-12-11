@@ -9,10 +9,10 @@ Status: the **code** side is implemented. Nothing below under "GTM" has been cre
 | Piece | File | Behaviour |
 |---|---|---|
 | Consent defaults + GTM loader | `index.html` | `gtag('consent','default', …all 7 signals denied, wait_for_update 500)` runs first, then the single container loader (`gtm.js?id=G-MMP1081H72` + `gtag('js', …)`, the snippet from the container's install instructions; it has no noscript iframe). No other GA4 / Ads / Meta ID is hardcoded. |
-| Cookie banner | `src/components/client/ClientLayout.tsx` | Stores `{analytics}` in `localStorage` key `ravezeto_cookie_consent_v1`; re-applies it on every full page load; `consent update` only after a click or a stored choice. `ad_storage`, `ad_user_data`, `ad_personalization` are always `denied` (no marketing option exists). |
+| Cookie banner | `src/components/client/ClientLayout.tsx` | Stores `{version: 2, analytics, marketing}` in `localStorage` key `ravezeto_cookie_consent_v1`; the inline block in `index.html` re-applies it before the container loads, the banner again on mount; `consent update` only after a click or a stored choice. `ad_storage` and `ad_user_data` follow the marketing choice; `ad_personalization` is never granted (conversion measurement only, no remarketing). A version 1 record (stored before the marketing category) keeps its analytics choice and the banner asks once more. `npm run verify:consent` covers both readers. |
 | Event helper | `src/utils/tracking.ts` | `trackEvent()` pushes to `dataLayer`; whitelists parameters and drops any value that looks like an e-mail address or phone number. Listed parameters an event does not set are pushed as `undefined`, so GTM does not carry the values of an earlier event over to later ones (the SPA never reloads the page). |
 | SPA page views + clicks | `src/components/tracking/TrackingManager.tsx` | `page_view` once per route (first load included, deferred one tick so `document.title` is final, StrictMode-safe). One delegated click listener: `tel:` → `phone_click`, `mailto:` → `email_click`, `a.btn` / `button.btn` / `[data-cta-name]` → `cta_click` (submit buttons excluded). |
-| Contact form | `src/components/kapcsolat/KapcsolatForm.tsx` | `form_start` on first focus (once). `generate_lead` only after HTTP 2xx **and** `{ ok: true }` from the API; guarded against double submit. Honeypot hits never fire anything. |
+| Contact form | `src/components/kapcsolat/KapcsolatForm.tsx` | `form_start` on first focus (once). `generate_lead` only after HTTP 2xx **and** `{ ok: true }` from the API; guarded against double submit. Honeypot hits never fire anything. The grant form (`src/pages/palyazatok/PalyazatokForm.tsx`) posts to the same endpoint with `form: 'palyazat'` and sends `generate_lead` with `form_id`/`form_name` = `palyazat` the same way. |
 | Late consent | `ClientLayout.tsx` `save()` | If analytics flips from not-granted to granted, `page_view` is re-sent once (the first one was blocked by the consent-gated tags). |
 
 `form_submit` is intentionally **not** sent: GA4 enhanced measurement uses that name for its own automatic event, so a custom one would create duplicates. Use `generate_lead`.
@@ -26,7 +26,7 @@ Status: the **code** side is implemented. Nothing below under "GTM" has been cre
 | `generate_lead` | as above + `event_id` (random UUID, for de-duplication) |
 | `phone_click` / `email_click` | `link_type` (`tel`/`mailto`), `page_location`, `page_path`, `page_title` – never the number or address |
 | `cta_click` | `cta_name` (static button text or `data-cta-name`), `cta_destination` (internal path), page fields |
-| `cookie_consent_update` | `cookie_consent: { analytics, marketing:false }` |
+| `cookie_consent_update` | `cookie_consent: { analytics, marketing }` |
 
 ## 2. GTM configuration
 
@@ -55,7 +55,7 @@ A separate *Google tag* type tag for the same ID is not needed next to the syste
 Needed from you: **Conversion ID `AW-…`**, **Conversion Label**, Ads account access.
 1. Tag *Conversion Linker*, trigger *All Pages*, consent `ad_storage`.
 2. Tag *Google Ads Conversion Tracking*: ID + label, trigger *Custom Event* `generate_lead`, consent `ad_storage` + `ad_user_data`, transaction ID = `{{DLV - event_id}}` (prevents duplicate conversions).
-3. **Code change required first:** the banner has no marketing choice and keeps all `ad_*` signals denied, so these tags will never fire. Add a separate "Marketing" toggle, send `ad_storage`/`ad_user_data`/`ad_personalization` = granted only when it is ticked, and update the privacy policy (it currently says no marketing cookies are used).
+3. **Done in code:** the banner has a separate "Marketing" toggle; when it is ticked `ad_storage` and `ad_user_data` are granted, `ad_personalization` stays denied. The privacy policy (5.4.4) and the cookie notice describe Google Ads conversion measurement; they must be live (admin → legal sync, see `LEGAL_PUBLISHING.md`) before the Ads tags are unpaused.
 
 ### C. Optional – Meta Pixel
 
@@ -67,10 +67,10 @@ Needed from you: a valid **Pixel ID**. Nothing is installed without it.
 
 ## 3. Legal consistency (not published; for your review)
 
-- Policy matches the code for GTM, GA, consent stored in `localStorage`, no marketing cookies. It correctly does not mention Ads or Meta, which are not installed.
+- Policy matches the code for the tag container, GA, Google Ads conversion measurement (5.4.4, marketing consent) and consent stored in `localStorage`. Remarketing is not used and not described; Meta is not installed and not mentioned.
 - Unverified in the policy: `_ga` / `_ga_MMP1081H72` lifetimes, GA4 data-retention setting, Google's processor/transfer status – check in GA4 Admin and Google's terms.
 - Withdrawing consent does not delete cookies already set; the banner text/policy should not promise deletion.
-- Google Fonts and the Google Maps embed load without consent; they are covered in policy 5.4.4 – confirm that is the legal position you want.
+- Google Fonts and the Google Maps embed load without consent; they are covered in policy 5.4.5 – confirm that is the legal position you want.
 - If you choose advanced consent mode, or add Ads/Meta, the policy must be updated first.
 
 ## 4. Test sequence (GTM Preview + browser DevTools)
