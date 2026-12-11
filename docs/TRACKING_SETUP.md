@@ -42,11 +42,13 @@ A separate *Google tag* type tag for the same ID is not needed next to the syste
 
 **Do not** create a second page-view trigger (History Change, "All Pages" on a GA4 event tag, or a `cookie_consent_update` trigger on a GA4 **event** tag): each would duplicate page views.
 
-**GA4 property** (Admin → Data streams → web stream → Enhanced measurement): switch **off** *Page changes based on browser history events* and *Form interactions* (they duplicate `page_view` / `form_start`). Mark `generate_lead` as a **key event**.
+**Container settings** (Tag Manager → *Settings*, published as version 3 on 2026-12-11): under *Manage automatic event detection*, *Page views on browser history changes* and *Form interactions* are switched **off** (they duplicated the site's own `page_view` / `form_start`); *Allow user-provided data capabilities* is switched **off**, because the privacy policy says form data is not sent to Google. These settings belong to this container only; the old container is not affected.
+
+**GA4 property:** mark `generate_lead` as a **key event**.
 
 **Consent mode choice:** the steps above use *basic* mode (tags are blocked until `analytics_storage` is granted, no cookieless pings). If you instead want *advanced* mode (cookieless pings before consent), remove the additional-consent requirement **and** update the privacy policy first; the late-consent `page_view` re-send would then double-count the first page.
 
-**Publish:** the live site does not load this container until the new loader is deployed, so run Preview against a local dev server (`npm run dev`, then Tag Assistant → `http://localhost:<port>`; browser tracker blocking must be off) → confirm the sequence below → Submit → name the version "GA4 + consent". Publish **before** deploying the code: the currently published version is the default Google tag, which sends cookieless pings before consent. Not verified: whether the live `GTM-NXJSF6TM` container, which loads the same Google tag, picks up the newly published version before the deploy. Check this before publishing.
+**Publish:** the live site does not load this container until the new loader is deployed, so run Preview against a local dev server (`npm run dev`, then Tag Assistant → `http://localhost:<port>`; browser tracker blocking must be off) → confirm the sequence below → Submit → name the version "GA4 + consent". Publish **before** deploying the code: the currently published version is the default Google tag, which sends cookieless pings before consent. Publishing does not change the live site before the deploy: it loads only `GTM-NXJSF6TM`, and that container's script stayed byte-identical when versions 2 and 3 of this container were published (checked 2026-12-11).
 
 ### B. When Google Ads IDs are available
 
@@ -86,6 +88,6 @@ Needed from you: a valid **Pixel ID**. Nothing is installed without it.
 
 1. Preview the container workspace against a local dev server (section 2A) and publish it only after the test passes.
 2. Deploy the code (build, then your usual Cloudflare deploy).
-3. GA4 Admin, together with the deploy and not earlier: enhanced measurement settings and key event as above. Until the deploy, the live site's page views on route changes come from that enhanced measurement.
+3. GA4 Admin: mark `generate_lead` as a key event. Nothing has to be switched at deploy time: the automatic page-view and form detection is off in the new container only, so the old container keeps measuring the live site until the deploy.
 4. Production: repeat the test sequence on `https://ravezeto.hu` in a private window; check GA4 Realtime/DebugView.
 5. Search the deployed HTML for the obsolete GA4 ID (must be absent) and for `G-MMP1081H72` (in the loader script, once).
