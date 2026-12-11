@@ -55,7 +55,7 @@ A separate *Google tag* type tag for the same ID is not needed next to the syste
 Needed from you: **Conversion ID `AW-…`**, **Conversion Label**, Ads account access.
 1. Tag *Conversion Linker*, trigger *All Pages*, consent `ad_storage`.
 2. Tag *Google Ads Conversion Tracking*: ID + label, trigger *Custom Event* `generate_lead`, consent `ad_storage` + `ad_user_data`, transaction ID = `{{DLV - event_id}}` (prevents duplicate conversions).
-3. **Done in code:** the banner has a separate "Marketing" toggle; when it is ticked `ad_storage` and `ad_user_data` are granted, `ad_personalization` stays denied. The privacy policy (5.4.4) and the cookie notice describe Google Ads conversion measurement; they must be live (admin → legal sync, see `LEGAL_PUBLISHING.md`) before the Ads tags are unpaused.
+3. **Done in code:** the banner has a separate "Marketing" toggle; when it is ticked `ad_storage` and `ad_user_data` are granted, `ad_personalization` stays denied. The privacy policy (5.4.4) and the cookie notice describe Google Ads conversion measurement. The cookie notice and the banner ship with the deploy; the policy reaches visitors only after the admin runs the legal sync (see `LEGAL_PUBLISHING.md`), so run it right after the deploy and before the Ads tags are unpaused.
 
 ### C. Optional – Meta Pixel
 
@@ -71,7 +71,7 @@ Needed from you: a valid **Pixel ID**. Nothing is installed without it.
 - Unverified in the policy: `_ga` / `_ga_MMP1081H72` lifetimes, GA4 data-retention setting, Google's processor/transfer status – check in GA4 Admin and Google's terms.
 - Withdrawing consent does not delete cookies already set; the banner text/policy should not promise deletion.
 - Google Fonts and the Google Maps embed load without consent; they are covered in policy 5.4.5 – confirm that is the legal position you want.
-- If you choose advanced consent mode, or add Ads/Meta, the policy must be updated first.
+- If you choose advanced consent mode, or add remarketing or Meta, the policy must be updated first.
 
 ## 4. Test sequence (GTM Preview + browser DevTools)
 

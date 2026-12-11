@@ -74,7 +74,7 @@ export default function JogiDocumentBody({
               </div>
               <div className="lsec">
                 <h3>{cookieNotice.listTitle}</h3>
-                <table className="ltab">
+                <table className="ltab lcookies">
                   <thead>
                     <tr>
                       {cookieNotice.columns.map((column) => (
@@ -89,10 +89,10 @@ export default function JogiDocumentBody({
                           <b>{cookie.name}</b>
                           {cookie.note ? <> ({cookie.note})</> : null}
                         </td>
-                        <td>{cookie.provider}</td>
-                        <td>{cookie.category}</td>
-                        <td>{cookie.purpose}</td>
-                        <td>{cookie.expiry}</td>
+                        <td data-label={cookieNotice.columns[1]}>{cookie.provider}</td>
+                        <td data-label={cookieNotice.columns[2]}>{cookie.category}</td>
+                        <td data-label={cookieNotice.columns[3]}>{cookie.purpose}</td>
+                        <td data-label={cookieNotice.columns[4]}>{cookie.expiry}</td>
                       </tr>
                     ))}
                   </tbody>

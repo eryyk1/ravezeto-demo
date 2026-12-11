@@ -14,7 +14,7 @@
    - `jogiImpresszum.bodyHtml`
    from the deployed snapshot into the published KV state.
 4. Guards (all enforced in `functions/api/cms/handlers.js` + `functions/lib/legalHtml.js`): admin login required; the text must pass validation (balanced `<table>`, valid tag nesting, "Elemző sütik" section present, no obsolete GA4 ID) or the call is refused with 422; an empty KV is refused with 409; a draft field is only overwritten if it still equals the old published value; all other published content, other drafts, versions and the defaults revision are untouched.
-5. Verify: `GET /api/cms/published` must contain "Elemző sütik" and "5.4.3", or run `node scripts/live-audit.mjs`.
+5. Verify: `GET /api/cms/published` must contain "Elemző sütik", "5.4.3" and, for the current text, "5.4.5" and "Google Ads konverziómérés" (the first two are also in the previous version, so they do not prove the sync), or run `node scripts/live-audit.mjs`.
 
 The older buttons "A kódban szereplő legújabb szöveg betöltése az űrlapba" only fill the editor form; nothing is saved or published until you press Mentés / Publikálás.
 

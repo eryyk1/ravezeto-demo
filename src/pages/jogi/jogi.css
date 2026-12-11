@@ -73,7 +73,11 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;backgroun
   .ltab th{border-bottom:0;padding:.9rem 0 .1rem}
   .ltab td{padding:0 0 .9rem}
   .ltab tr:first-child th{padding-top:0}
+  .lcookies tr{padding:.8rem 0;border-bottom:1px solid var(--hair)}
+  .lcookies td{padding:0 0 .2rem;border-bottom:0}
+  .lcookies td[data-label]::before{content:attr(data-label) ": ";font-weight:700;color:var(--ink)}
 }
+.lcookies thead th{hyphens:manual;white-space:nowrap}
 .ldef{margin:0 0 1rem}
 .ldef dt{font-family:'Urbanist',sans-serif;font-weight:700;color:var(--ink);margin:1.15rem 0 .2rem}
 .ldef dd{color:var(--muted)}
