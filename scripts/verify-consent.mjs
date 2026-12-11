@@ -8,6 +8,7 @@
  * No browser, no network, no dependencies.
  */
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -93,5 +94,67 @@ for (const [label, stored] of [
 const blockIndex = html.indexOf(consentBlock);
 const loaderIndex = html.indexOf('googletagmanager.com/gtm.js');
 ok(loaderIndex > -1 && blockIndex > -1 && blockIndex + consentBlock.length < loaderIndex, 'consent defaults and the stored choice are applied before the container loader');
+
+// 6. The banner code agrees with the inline block.
+// readStoredConsent() and pushConsentUpdate() in ClientLayout.tsx run on every
+// mount and on every save, after the inline block, so theirs is the consent
+// state that sticks. They are cut out of the real source, transpiled in memory
+// with the project's TypeScript and run on the same stored values.
+const layoutPath = path.join(root, 'src', 'components', 'client', 'ClientLayout.tsx');
+const layout = fs.readFileSync(layoutPath, 'utf8');
+const cut = (from, to) => {
+  const a = layout.indexOf(from);
+  const b = layout.indexOf(to, a + 1);
+  return a > -1 && b > a ? layout.slice(a, b) : null;
+};
+const readerSource = cut('const CONSENT_STORAGE_KEY', 'function writeStoredConsent');
+const pushSource = cut('function pushConsentUpdate', 'const COOKIE_BANNER_CSS');
+ok(readerSource !== null && pushSource !== null, 'readStoredConsent() and pushConsentUpdate() found in ClientLayout.tsx');
+if (readerSource !== null && pushSource !== null) {
+  const ts = createRequire(path.join(root, 'package.json'))('typescript');
+  const bannerCode = ts.transpileModule(
+    [readerSource, pushSource, 'return { readStoredConsent, pushConsentUpdate };'].join('\n'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+  ).outputText;
+
+  /** What the banner code pushes for a stored value; null = it treats the visitor as new. */
+  const runBanner = (stored) => {
+    const window = { dataLayer: [], localStorage: { getItem: () => (stored === undefined ? null : stored) } };
+    window.gtag = function () {
+      window.dataLayer.push(arguments);
+    };
+    const { readStoredConsent, pushConsentUpdate } = new Function('window', bannerCode)(window);
+    const choice = readStoredConsent();
+    if (!choice) return null;
+    pushConsentUpdate(choice.analytics, choice.marketing);
+    const command = window.dataLayer.find((entry) => entry.length !== undefined && entry[1] === 'update');
+    return command ? command[2] : null;
+  };
+
+  const records = [undefined, 'null', '{not json', '[]', '{}'];
+  for (const version of [1, 2, 3, '2', undefined]) {
+    for (const analytics of [true, false, 'yes', undefined]) {
+      for (const marketing of [true, false, 'yes', undefined]) {
+        records.push(JSON.stringify({ version, analytics, marketing }));
+      }
+    }
+  }
+  const differing = records.filter((r) => JSON.stringify(update(run(r)) ?? null) !== JSON.stringify(runBanner(r)));
+  ok(
+    differing.length === 0,
+    `inline block and banner code send the same consent state for ${records.length} stored values` +
+      (differing.length ? ` (differ on: ${differing.slice(0, 3).join(' ; ')})` : ''),
+  );
+  const bannerStates = records.map(runBanner).filter(Boolean);
+  ok(
+    bannerStates.length > 0 && bannerStates.every((state) => state.ad_personalization === 'denied'),
+    'banner code never grants ad_personalization',
+  );
+  const full = runBanner(JSON.stringify({ version: 2, analytics: true, marketing: true }));
+  ok(
+    full?.analytics_storage === 'granted' && full?.ad_storage === 'granted' && full?.ad_user_data === 'granted',
+    'banner code grants analytics_storage, ad_storage and ad_user_data when everything is accepted',
+  );
+}
 
 process.exit(failures ? 1 : 0);
