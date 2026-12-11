@@ -10,8 +10,9 @@
  * Exit code 1 if any FAIL.
  */
 const BASE = (process.argv[2] || 'https://ravezeto.hu').replace(/\/+$/, '');
-const GTM = 'GTM-NXJSF6TM';
-const GA4 = 'G-MMP1081H72';
+// Google tag container with Tag Manager features, loaded with gtm.js. Its ID is
+// also the GA4 destination; the classic GTM-NXJSF6TM container is no longer used.
+const GTM = 'G-MMP1081H72';
 const OLD_GA4 = ['G-PQPFQQ1', 'ZX7'].join(''); // obsolete ID, built from parts
 const SIGNALS = [
   'ad_storage', 'ad_user_data', 'ad_personalization', 'analytics_storage',
@@ -66,27 +67,28 @@ function section(title) { console.log(`\n== ${title}`); }
   console.log(`Auditing ${BASE}  (${new Date().toISOString()})`);
 
   // ---------------------------------------------------------------- HTML shell
-  section('1. Home page HTML: GTM and Consent Mode defaults');
+  section('1. Home page HTML: tag container and Consent Mode defaults');
   const home = await get('/');
   check(home.status === 200, `GET / -> ${home.status}${home.error ? ' ' + home.error : ''}`);
   const html = home.text;
   const gtmIdCount = (html.match(new RegExp(GTM, 'g')) || []).length;
   const loaderCount = (html.match(/googletagmanager\.com\/gtm\.js/g) || []).length;
   const noscriptCount = (html.match(/googletagmanager\.com\/ns\.html/g) || []).length;
-  check(loaderCount === 1, `exactly one GTM loader script (found ${loaderCount})`);
-  check(noscriptCount === 1, `exactly one GTM noscript iframe (found ${noscriptCount})`);
-  check(gtmIdCount === 2, `container ${GTM} appears exactly twice: loader + noscript (found ${gtmIdCount})`);
-  const otherGtm = [...new Set(html.match(/GTM-[A-Z0-9]{5,}/g) || [])].filter((x) => x !== GTM);
-  check(otherGtm.length === 0, `no other GTM container IDs${otherGtm.length ? ': ' + otherGtm : ''}`);
+  check(loaderCount === 1, `exactly one container loader script (found ${loaderCount})`);
+  check(noscriptCount === 0, `no noscript iframe, the Google tag container has none (found ${noscriptCount})`);
+  check(gtmIdCount === 1, `container ${GTM} appears exactly once, in the loader (found ${gtmIdCount})`);
+  const otherGtm = [...new Set(html.match(/GTM-[A-Z0-9]{5,}/g) || [])];
+  check(otherGtm.length === 0, `no classic GTM container IDs${otherGtm.length ? ': ' + otherGtm : ''}`);
   check(!html.includes(OLD_GA4), `obsolete GA4 ID ${OLD_GA4} absent from HTML`);
-  check(!/\bG-[A-Z0-9]{8,12}\b/.test(html), `no hardcoded GA4 Measurement ID in HTML (GA4 ${GA4} must live in GTM)`);
+  const otherGoogleTags = [...new Set(html.match(/\bG-[A-Z0-9]{8,12}\b/g) || [])].filter((x) => x !== GTM);
+  check(otherGoogleTags.length === 0, `no Google tag / GA4 ID in HTML other than the container${otherGoogleTags.length ? ': ' + otherGoogleTags : ''}`);
   check(!/googletagmanager\.com\/gtag\/js/.test(html), 'no direct gtag.js loader in HTML');
   check(!/fbq\(|connect\.facebook\.net|googleadservices|AW-\d{6,}/.test(html), 'no Meta Pixel / Google Ads code in HTML');
 
   const consentIdx = html.search(/gtag\(\s*["']consent["']\s*,\s*["']default["']/);
   const loaderIdx = html.indexOf('googletagmanager.com/gtm.js');
   check(consentIdx >= 0, 'consent default call present');
-  check(consentIdx >= 0 && loaderIdx > consentIdx, 'consent default is defined BEFORE the GTM loader');
+  check(consentIdx >= 0 && loaderIdx > consentIdx, 'consent default is defined BEFORE the container loader');
   const defaultBlock = consentIdx >= 0 ? html.slice(consentIdx, consentIdx + 700) : '';
   for (const s of SIGNALS) {
     check(new RegExp(`${s}\\s*:\\s*["']denied["']`).test(defaultBlock), `default ${s} = denied`);

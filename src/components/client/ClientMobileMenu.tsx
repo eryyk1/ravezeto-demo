@@ -24,7 +24,7 @@ export default function ClientMobileMenu({ id, onLinkClick }: ClientMobileMenuPr
         <Link to={campaignNav.path} onClick={onLinkClick}>
           {campaignNav.label}
         </Link>
-        <Link to="/kapcsolat" className="mcta" onClick={onLinkClick}>
+        <Link to="/kapcsolat" className="mcta" data-cta-name="Kapcsolat (mobilmenü)" onClick={onLinkClick}>
           Kapcsolat
         </Link>
       </nav>

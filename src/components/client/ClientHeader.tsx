@@ -30,7 +30,7 @@ export default function ClientHeader() {
               Mentally
             </a>
             <NavLink to={campaignNav.path}>{campaignNav.label}</NavLink>
-            <NavLink to="/kapcsolat" className="cta">
+            <NavLink to="/kapcsolat" className="cta" data-cta-name="Kapcsolat (fejléc)">
               Kapcsolat
             </NavLink>
           </nav>
