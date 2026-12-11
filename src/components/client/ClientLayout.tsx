@@ -6,6 +6,7 @@ import { useClientEffects } from '../../hooks/useClientEffects';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
 import ClientHeader from './ClientHeader';
 import TrackingManager from '../tracking/TrackingManager';
+import { OPEN_COOKIE_SETTINGS_EVENT } from '../../utils/cookieSettings';
 import { trackEvent } from '../../utils/tracking';
 
 function ClientSvgFilters() {
@@ -314,6 +315,12 @@ function CookieConsent() {
     setView('preferences');
     setOpen(true);
   }, []);
+
+  // The cookie notice page (/jogi/cookie) has its own "Cookie-beállítások" button.
+  useEffect(() => {
+    window.addEventListener(OPEN_COOKIE_SETTINGS_EVENT, reopen);
+    return () => window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, reopen);
+  }, [reopen]);
 
   const openPreferences = useCallback(() => {
     shouldFocusRef.current = true;

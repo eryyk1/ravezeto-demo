@@ -59,6 +59,8 @@ nav a.cta:hover{background:var(--ink)}
 .lsec li{margin-bottom:.45rem}
 .lsec a{color:var(--oliva-s);border-bottom:1px solid rgba(117,131,58,.3)}
 .lsec a:hover{color:var(--ink);border-bottom-color:var(--gold)}
+.lcookie-btn{font:inherit;color:var(--oliva-s);background:none;border:0;border-bottom:1px solid rgba(117,131,58,.3);padding:0;cursor:pointer}
+.lcookie-btn:hover{color:var(--ink);border-bottom-color:var(--gold)}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;background:rgba(157,173,82,.14);padding:.12rem .38rem;border-radius:.3rem}
 .ltab{width:100%;border-collapse:collapse;margin:.3rem 0 1.3rem;font-size:.97rem}
 .ltab th,.ltab td{text-align:left;vertical-align:top;padding:.72rem 1rem .72rem 0;border-bottom:1px solid var(--hair)}

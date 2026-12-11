@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { defaultJogiAdatvedelem, defaultJogiImpresszum } from '../../content/jogi/jogiDefaults';
 import type { JogiAdatvedelemContent, JogiImpresszumContent } from '../../services/content/types';
 import { useJogiTocSpy } from './useJogiTocSpy';
-import { jogiPages } from './jogiContent';
+import { cookieNotice, jogiPages } from './jogiContent';
+import { openCookieSettings } from '../../utils/cookieSettings';
 import { normalizeLegalHtml, normalizeLegalPlainText } from '../../utils/legalHtml';
 
 export type JogiDocumentVariant = 'impresszum' | 'adatvedelem' | 'cookie';
@@ -63,9 +64,53 @@ export default function JogiDocumentBody({
             />
           ) : isCookie ? (
             <div className="legal rev">
-              {cookiePage.body?.map((paragraph) => (
-                <p key={paragraph.slice(0, 48)}>{paragraph}</p>
-              ))}
+              <div className="lsec">
+                <h3>{cookieNotice.categoriesTitle}</h3>
+                {cookieNotice.categories.map((category) => (
+                  <p key={category.name}>
+                    <b>{category.name}</b> {category.text}
+                  </p>
+                ))}
+              </div>
+              <div className="lsec">
+                <h3>{cookieNotice.listTitle}</h3>
+                <table className="ltab">
+                  <thead>
+                    <tr>
+                      {cookieNotice.columns.map((column) => (
+                        <th key={column}>{column}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cookieNotice.cookies.map((cookie) => (
+                      <tr key={cookie.name}>
+                        <td>
+                          <b>{cookie.name}</b>
+                          {cookie.note ? <> ({cookie.note})</> : null}
+                        </td>
+                        <td>{cookie.provider}</td>
+                        <td>{cookie.category}</td>
+                        <td>{cookie.purpose}</td>
+                        <td>{cookie.expiry}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p>{cookieNotice.tagManagerNote}</p>
+                <p>
+                  <b>{cookieNotice.settings.lead}</b> {cookieNotice.settings.before}
+                  <button
+                    type="button"
+                    className="lcookie-btn"
+                    onClick={openCookieSettings}
+                  >
+                    {cookieNotice.settings.button}
+                  </button>
+                  {cookieNotice.settings.after}
+                </p>
+                <p>{cookieNotice.contact}</p>
+              </div>
               {cookiePage.documents.length > 0 ? (
                 <ul className="doc-list">
                   {cookiePage.documents.map((doc) => (
