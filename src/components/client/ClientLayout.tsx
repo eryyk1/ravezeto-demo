@@ -409,8 +409,8 @@ function CookieConsent() {
                 <div>
                   <strong>Elemző sütik</strong>
                   <span>
-                    Anonim statisztikákat gyűjtenek arról, hogyan használják az oldalt
-                    (Google Analytics).
+                    Arról gyűjtenek statisztikát, hogyan használják az oldalt (Google
+                    Analytics).
                   </span>
                 </div>
               </label>
