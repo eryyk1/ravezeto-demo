@@ -71,7 +71,10 @@ ok(u?.analytics_storage === 'denied' && u?.ad_storage === 'denied', 'version 2, 
 
 // 3. Choice stored before the marketing category existed
 u = update(run(JSON.stringify({ version: 1, analytics: true })));
-ok(u?.analytics_storage === 'granted' && u?.ad_storage === 'denied', 'version 1: analytics as stored, ads denied');
+ok(
+  u?.analytics_storage === 'granted' && u?.ad_storage === 'denied' && u?.ad_user_data === 'denied' && u?.ad_personalization === 'denied',
+  'version 1: analytics as stored, no ad signal granted',
+);
 
 // 4. Records the banner does not accept must not grant anything here either
 //    (readStoredConsent() in ClientLayout.tsx treats them as "no choice yet").
@@ -85,5 +88,10 @@ for (const [label, stored] of [
 ]) {
   ok(update(run(stored)) === undefined, `${label}: no consent update before the banner decides`);
 }
+
+// 5. The whole consent block runs before the tag container is loaded
+const blockIndex = html.indexOf(consentBlock);
+const loaderIndex = html.indexOf('googletagmanager.com/gtm.js');
+ok(loaderIndex > -1 && blockIndex > -1 && blockIndex + consentBlock.length < loaderIndex, 'consent defaults and the stored choice are applied before the container loader');
 
 process.exit(failures ? 1 : 0);
