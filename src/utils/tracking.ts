@@ -80,7 +80,15 @@ export function trackEvent(
     }
   }
 
+  // GTM keeps a dataLayer value until it is overwritten, and this SPA never
+  // reloads the page, so the parameters of an earlier event would be attached
+  // to every later one. Clear whatever this event does not set.
+  const cleared: Record<string, undefined> = {};
+  for (const key of ALLOWED_PARAMS) {
+    if (!(key in payload)) cleared[key] = undefined;
+  }
+
   const w = window as unknown as DataLayerWindow;
   w.dataLayer = w.dataLayer || [];
-  w.dataLayer.push({ event, ...payload });
+  w.dataLayer.push({ event, ...cleared, ...payload });
 }
