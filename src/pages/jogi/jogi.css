@@ -59,6 +59,8 @@ nav a.cta:hover{background:var(--ink)}
 .lsec li{margin-bottom:.45rem}
 .lsec a{color:var(--oliva-s);border-bottom:1px solid rgba(117,131,58,.3)}
 .lsec a:hover{color:var(--ink);border-bottom-color:var(--gold)}
+.lcookie-btn{font:inherit;color:var(--oliva-s);background:none;border:0;border-bottom:1px solid rgba(117,131,58,.3);padding:0;cursor:pointer}
+.lcookie-btn:hover{color:var(--ink);border-bottom-color:var(--gold)}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;background:rgba(157,173,82,.14);padding:.12rem .38rem;border-radius:.3rem}
 .ltab{width:100%;border-collapse:collapse;margin:.3rem 0 1.3rem;font-size:.97rem}
 .ltab th,.ltab td{text-align:left;vertical-align:top;padding:.72rem 1rem .72rem 0;border-bottom:1px solid var(--hair)}
@@ -71,7 +73,11 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;backgroun
   .ltab th{border-bottom:0;padding:.9rem 0 .1rem}
   .ltab td{padding:0 0 .9rem}
   .ltab tr:first-child th{padding-top:0}
+  .lcookies tr{padding:.8rem 0;border-bottom:1px solid var(--hair)}
+  .lcookies td{padding:0 0 .2rem;border-bottom:0}
+  .lcookies td[data-label]::before{content:attr(data-label) ": ";font-weight:700;color:var(--ink)}
 }
+.lcookies thead th{hyphens:manual;white-space:nowrap}
 .ldef{margin:0 0 1rem}
 .ldef dt{font-family:'Urbanist',sans-serif;font-weight:700;color:var(--ink);margin:1.15rem 0 .2rem}
 .ldef dd{color:var(--muted)}

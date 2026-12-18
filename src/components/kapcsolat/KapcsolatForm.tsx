@@ -97,7 +97,7 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
     formStartedRef.current = true;
     trackEvent('form_start', {
       form_id: 'kapcsolat',
-      form_name: 'Kapcsolat űrlap',
+      form_name: 'kapcsolat',
       page_location: window.location.href,
       page_title: document.title,
     });
@@ -158,7 +158,7 @@ export default function KapcsolatForm({ config }: KapcsolatFormProps) {
 
       trackEvent('generate_lead', {
         form_id: 'kapcsolat',
-        form_name: 'Kapcsolat űrlap',
+        form_name: 'kapcsolat',
         page_location: window.location.href,
         page_title: document.title,
         event_id: createEventId(),

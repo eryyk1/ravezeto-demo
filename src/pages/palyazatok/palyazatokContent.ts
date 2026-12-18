@@ -68,7 +68,8 @@ export const palyazatokContact = {
 
 export const palyazatokForm = {
   title: 'Kérjen értesítést, ha új pályázat nyílik!',
-  formspreeEndpoint: import.meta.env?.VITE_FORMSPREE_CONTACT as string | undefined,
+  // Same Worker endpoint as the contact form; form 'palyazat' is mailed to kepzes@ravezeto.hu.
+  submitEndpoint: '/api/contact',
   privacyText:
     'Ennek az űrlapnak a kitöltésével hozzájárul, hogy a weblap eltárolja és felhasználja a megadott adatokat.',
   privacyLink: '/jogi/adatvedelem',

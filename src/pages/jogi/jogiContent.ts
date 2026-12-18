@@ -60,13 +60,82 @@ export const jogiPages: Record<string, JogiPageContent> = {
     title: 'Cookie tájékoztató',
     intro:
       'A Rávezető Projekt Kft. (Rávezető) weboldala sütiket (cookie-kat) használ a megfelelő működés, a biztonság és a felhasználói élmény biztosítása érdekében. Ez az oldal összefoglalja a sütik típusait és kezelését; a részletes adatvédelmi szabályok az adatvédelmi tájékoztatóban érhetők el.',
-    body: [
-      'A működéshez szükséges sütik biztosítják az oldal alapvető funkcióit (például navigáció, űrlapok). Analitikai sütiket csak a vonatkozó jogszabályoknak megfelelően, megfelelő tájékoztatás mellett alkalmazunk. A sütik beállításait böngészőjében módosíthatja; egyes funkciók ilyenkor korlátozottan érhetők el.',
-      'Cookie-kkal és adatkezeléssel kapcsolatos kérdés esetén írjon az info@ravezeto.hu címre.',
-    ],
     documents: [],
   },
 };
+
+/**
+ * Body of the cookie notice (/jogi/cookie). The list must match what the tag
+ * container really sets: GA4 (analytics consent) and Google Ads conversion
+ * measurement (marketing consent). Update it together with the privacy policy.
+ */
+export const cookieNotice = {
+  categoriesTitle: 'A sütik kategóriái',
+  categories: [
+    {
+      name: 'Szükséges sütik.',
+      text: 'Az oldal alapvető működéséhez és biztonságához kellenek, ezért mindig engedélyezettek.',
+    },
+    {
+      name: 'Elemző sütik.',
+      text: 'Csak az Ön hozzájárulásával kerülnek elhelyezésre. Arról gyűjtenek statisztikát, hogyan használják az oldalt (Google Analytics).',
+    },
+    {
+      name: 'Marketing sütik.',
+      text: 'Csak az Ön hozzájárulásával kerülnek elhelyezésre. Azt mérik, hogy Google-hirdetéseink után érkezett-e kapcsolatfelvétel (Google Ads).',
+    },
+  ],
+  listTitle: 'A Honlapon használt sütik',
+  columns: ['Név', 'Szolgáltató', 'Kategória', 'Cél', 'Lejárat'],
+  cookies: [
+    {
+      name: 'ravezeto_cookie_consent_v1',
+      note: 'helyi tárhely, nem süti',
+      provider: 'Rávezető',
+      category: 'Szükséges',
+      purpose: 'az Ön sütibeállításainak megjegyzése',
+      expiry: 'amíg Ön nem törli',
+    },
+    {
+      name: '_ga',
+      provider: 'Google Analytics',
+      category: 'Elemző',
+      purpose: 'a látogatók megkülönböztetése',
+      expiry: '2 év',
+    },
+    {
+      name: '_ga_MMP1081H72',
+      provider: 'Google Analytics',
+      category: 'Elemző',
+      purpose: 'a munkamenet adatainak tárolása',
+      expiry: '2 év',
+    },
+    {
+      name: '_gcl_au',
+      provider: 'Google Ads',
+      category: 'Marketing',
+      purpose: 'a konverziók hirdetésekhez rendelése',
+      expiry: '90 nap',
+    },
+    {
+      name: '_gcl_aw',
+      provider: 'Google Ads',
+      category: 'Marketing',
+      purpose: 'a hirdetésre kattintás azonosítójának tárolása',
+      expiry: '90 nap',
+    },
+  ] as readonly { name: string; note?: string; provider: string; category: string; purpose: string; expiry: string }[],
+  tagManagerNote:
+    'A Google Tag Manager címkekezelő rendszer, saját sütit nem helyez el. Ez tölti be a Google Analytics és a Google Ads mérőkódját, a beállításaitól függően.',
+  settings: {
+    lead: 'A beállítások módosítása.',
+    before: 'Döntését bármikor módosíthatja vagy visszavonhatja a ',
+    button: 'Cookie-beállítások',
+    after:
+      ' gombbal, vagy a Honlap bal alsó sarkában lévő „Cookie-beállítások” gombbal. A már elhelyezett sütiket a böngészője beállításaiban is törölheti.',
+  },
+  contact: 'Cookie-kkal és adatkezeléssel kapcsolatos kérdés esetén írjon az info@ravezeto.hu címre.',
+} as const;
 
 export const jogiFallback: JogiPageContent = {
   title: 'Jogi információk',

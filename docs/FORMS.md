@@ -149,6 +149,6 @@ During `npm run dev`:
 
 ## Action Required Before Phase 2
 
-- [ ] Client confirms form recipient: `info@ravezeto.hu` (and `kepzes@ravezeto.hu` for pályázat?)
+- [x] Form recipients: `info@ravezeto.hu` for the contact form, `kepzes@ravezeto.hu` for the grant (pályázat) form (decided 2026-12-03)
 - [ ] Client creates Formspree account OR provides SMTP/API credentials
 - [ ] Confirm GDPR checkbox requirement
