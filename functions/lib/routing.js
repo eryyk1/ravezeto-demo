@@ -41,6 +41,37 @@ export const PRERENDER_ROUTES = new Set([
   '/jogi/cookie',
 ]);
 
+/** In-page anchors of /tanacsadas; they share its head (canonical: /tanacsadas). */
+const TANACSADAS_SUBPAGES = new Set([
+  '/tanacsadas/szervezetfejlesztes',
+  '/tanacsadas/valtozasmenedzsment',
+  '/tanacsadas/coaching',
+]);
+
+/**
+ * Static head shell written by scripts/prerender-seo.mjs for this path, or null.
+ * wrangler.jsonc sets html_handling "none", so the Worker must ask for the
+ * index.html explicitly — otherwise every route gets the homepage head.
+ */
+export function prerenderShellPath(path) {
+  if (PRERENDER_ROUTES.has(path)) return `${path}/index.html`;
+  if (TANACSADAS_SUBPAGES.has(path)) return '/tanacsadas/index.html';
+  return null;
+}
+
+/** Paths the React app renders as a real page; any other HTML answer is a 404. */
+export function isKnownPagePath(path) {
+  const page = path.endsWith('/index.html') ? path.slice(0, -'/index.html'.length) || '/' : path;
+  return (
+    page === '/' ||
+    page === '/jogi' ||
+    page === '/admin' ||
+    page.startsWith('/admin/') ||
+    PRERENDER_ROUTES.has(page) ||
+    TANACSADAS_SUBPAGES.has(page)
+  );
+}
+
 export function normalizePath(pathname) {
   if (pathname.length > 1 && pathname.endsWith('/')) {
     return pathname.slice(0, -1);

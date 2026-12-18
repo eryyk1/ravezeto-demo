@@ -86,7 +86,8 @@ function buildOrganizationNode(options?: { includeMentallyBrand?: boolean }) {
         value: company.trainingLicenseNumber,
       },
     ],
-    sameAs: [...new Set([...company.sameAs, company.mentallyProductUrl])],
+    // mentally.team is a separate entity (linked via the Mentally Brand node), not the same organization.
+    sameAs: company.sameAs,
     description: ORG_DESCRIPTION,
     knowsAbout: [
       'Szervezetfejlesztés',
@@ -205,6 +206,7 @@ const PAGE_LABELS: Record<string, string> = {
   '/referenciak': 'RÁVezető – Referenciák',
   '/palyazatok': 'RÁVezető – Pályázatok',
   '/mentally': 'RÁVezető – Mentally',
+  '/mvuk': 'RÁVezető – MVÜK partnerkedvezmény',
   '/kapcsolat': 'RÁVezető – Kapcsolat',
   '/jogi/adatvedelem': 'RÁVezető – Adatvédelem',
   '/jogi/impresszum': 'RÁVezető – Impresszum',
@@ -372,6 +374,10 @@ const BREADCRUMB_BY_PATH: Record<string, readonly BreadcrumbCrumb[]> = {
   '/palyazatok': [
     { name: 'Főoldal', path: '/' },
     { name: 'Pályázatok', path: '/palyazatok' },
+  ],
+  '/mvuk': [
+    { name: 'Főoldal', path: '/' },
+    { name: 'MVÜK partnerkedvezmény', path: '/mvuk' },
   ],
   '/kapcsolat': [
     { name: 'Főoldal', path: '/' },

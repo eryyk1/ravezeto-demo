@@ -166,7 +166,7 @@ const UPLOAD_ALLOWED = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
-  'image/svg+xml': 'svg',
+  // No SVG: served from our own origin, an uploaded SVG could run script (stored XSS).
 };
 
 export async function handleCmsUploadPost(request, env) {

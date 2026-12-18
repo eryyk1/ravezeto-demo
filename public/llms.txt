@@ -1,0 +1,35 @@
+# Rávezető Projekt Kft.
+
+> Budapesti szervezetfejlesztési tanácsadó cég és engedélyes felnőttképző. Emberközpontú szervezetfejlesztési tanácsadással támogatja a változást irányító vezetőket és munkatársakat, és kulcskompetencia-fejlesztő tréningeket kínál vállalatoknak jelenléti, e-learning és online formában.
+
+Cégadatok:
+
+- Teljes név: Rávezető Projekt Tanácsadó és Szolgáltató Korlátolt Felelősségű Társaság (röviden: Rávezető Projekt Kft.)
+- Székhely: 1146 Budapest, Izsó u. 7. 1/3.
+- Cégjegyzékszám: 01-09-904298
+- Adószám: 14448304-2-42
+- Felnőttképzési nyilvántartási szám: B/2020/001943
+- Felnőttképzési engedélyszám: E/2021/000106
+- Ügyvezető: Ríz Ádám
+- Telefon: +36 1 798 8033 (általános), +36 70 513 4128 (képzés)
+- E-mail: info@ravezeto.hu
+
+## Oldalak
+
+- [Tanácsadás](https://www.ravezeto.hu/tanacsadas): szervezetfejlesztés, változásmenedzsment és coaching
+- [Felnőttképzés](https://www.ravezeto.hu/felnottkepzes): engedélyes képzési kínálat jelenléti, e-learning és online formában
+- [Pályázatok](https://www.ravezeto.hu/palyazatok): pályázattal támogatott, cégre szabott képzési portfólió összeállítása és megvalósítása
+- [Mentally](https://www.ravezeto.hu/mentally): online mérőeszköz a munkahelyi mentális egészség támogatására
+- [Referenciák](https://www.ravezeto.hu/referenciak): ügyfelek és visszajelzések
+- [Rólunk](https://www.ravezeto.hu/rolunk): a tanácsadó csapat
+- [Kapcsolat](https://www.ravezeto.hu/kapcsolat): elérhetőségek
+
+## Jogi információk
+
+- [Impresszum](https://www.ravezeto.hu/jogi/impresszum): cégadatok és felnőttképzési adatok
+- [Adatvédelem](https://www.ravezeto.hu/jogi/adatvedelem): adatkezelési tájékoztató
+
+## Optional
+
+- [Mentally termékoldal](https://mentally.team)
+- [Felnőttképzési nyilvántartás (FAR)](https://far.nive.hu/nyilvantartasok/felnottkepzok/publikus/8510)

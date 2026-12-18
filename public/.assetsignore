@@ -1,0 +1,5 @@
+# Files Wrangler must not upload as public static assets (gitignore syntax).
+# The PHP backend in public/api is only for the FTP-hosted dev site; on the
+# Cloudflare Worker it would be served as plain-text source code.
+api/**/*.php
+api/**/.htaccess
