@@ -21,7 +21,7 @@ import {
 } from '../functions/lib/routing.js';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = normalizePath(url.pathname);
 
@@ -83,15 +83,15 @@ export default {
     }
 
     if (path === '/api/cms/state' && (request.method === 'PUT' || request.method === 'POST')) {
-      return handleCmsStatePut(request, env);
+      return handleCmsStatePut(request, env, ctx);
     }
 
     if (path === '/api/cms/legal' && request.method === 'POST') {
-      return handleCmsLegalSyncPost(request, env);
+      return handleCmsLegalSyncPost(request, env, ctx);
     }
 
     if (path === '/api/cms/publish' && request.method === 'POST') {
-      return handleCmsPublishPost(request, env);
+      return handleCmsPublishPost(request, env, ctx);
     }
 
     if (path === '/api/cms/upload' && request.method === 'POST') {

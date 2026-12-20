@@ -17,6 +17,8 @@
     "CONTACT_FROM_EMAIL": "Rávezető weboldal <weboldal@ravezeto.hu>"
   }
   // Set secret in dashboard or: npx wrangler secret put RESEND_API_KEY
+  // Optional secret DEPLOY_HOOK_URL: the Workers Builds Deploy Hook that rebuilds the pre-rendered
+  // pages after a CMS publish (docs/PRERENDER.md, "Rebuild after publish"). Never put its value here.
   // Optional later — not required for deploy (upload returns 503 until configured):
   // "r2_buckets": [{ "binding": "CMS_UPLOADS", "bucket_name": "ravezeto-cms-uploads" }]
 }

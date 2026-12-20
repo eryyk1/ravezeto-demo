@@ -19,7 +19,8 @@
     "verify:tracking": "node scripts/verify-tracking.mjs",
     "verify:consent": "node scripts/verify-consent.mjs",
     "verify:prerender": "node scripts/verify-prerender.mjs",
-    "verify:admin-auth-worker": "node scripts/verify-admin-auth-worker.mjs"
+    "verify:admin-auth-worker": "node scripts/verify-admin-auth-worker.mjs",
+    "verify:deploy-hook": "node scripts/verify-deploy-hook.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
