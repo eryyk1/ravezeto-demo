@@ -4,7 +4,8 @@ import { tanacsadasServices } from '../content/tanacsadas';
 import { company } from '../content/company';
 import { SITE_LAST_MODIFIED, SITE_NAME, SITE_URL } from './config';
 import { resolveFaqForPath } from './faqContent';
-import type { TeamMember } from '../services/content/types';
+import type { FelnottkepzesCategory, FelnottkepzesProgrammeGroup, TeamMember } from '../services/content/types';
+import type { Testimonial } from '../services/content/testimonials';
 
 export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 
@@ -179,8 +180,8 @@ function buildFaqNode(path: string) {
   };
 }
 
-function buildReviewNodes() {
-  return referenciakTestimonials.map((testimonial, index) => {
+function buildReviewNodes(testimonials: readonly { who: string; quotes: readonly string[] }[]) {
+  return testimonials.map((testimonial, index) => {
     const reviewBody = testimonial.quotes.join(' ');
     const authorName = testimonial.who.split(',')[0]?.trim() ?? testimonial.who;
 
@@ -279,11 +280,17 @@ function buildCourseNode(course: TrainingCatalogItem, index: number) {
   };
 }
 
-function buildTrainingCatalogNodes() {
-  const courses: TrainingCatalogItem[] = felnottkepzesProgrammeGroups.flatMap((group) =>
+function buildTrainingCatalogNodes(
+  programmeGroups: readonly {
+    title: string;
+    items: readonly { title: string; hours?: string; description?: string }[];
+  }[],
+  categories: readonly Pick<FelnottkepzesCategory, 'title' | 'text'>[],
+) {
+  const courses: TrainingCatalogItem[] = programmeGroups.flatMap((group) =>
     group.items.map((item) => ({
       title: item.title,
-      hours: 'hours' in item ? (item.hours as string | undefined) : undefined,
+      hours: item.hours,
       description: item.description,
       area: group.title,
     })),
@@ -303,7 +310,7 @@ function buildTrainingCatalogNodes() {
       })),
     },
     ...courseNodes,
-    ...felnottkepzesCategories.map((category) => ({
+    ...categories.map((category) => ({
       '@type': 'EducationalOccupationalProgram',
       name: category.title,
       description: category.text,
@@ -440,8 +447,15 @@ function resolveBreadcrumbPath(path: string): readonly BreadcrumbCrumb[] | null 
   return null;
 }
 
+/**
+ * Content the graph is built from. A missing field falls back to the code-file data;
+ * the pages render the CMS store, so callers pass the store content.
+ */
 export type StructuredDataContext = {
   team?: readonly TeamMember[];
+  trainingCategories?: readonly FelnottkepzesCategory[];
+  trainingProgrammes?: readonly FelnottkepzesProgrammeGroup[];
+  testimonials?: readonly Testimonial[];
 };
 
 export function resolveStructuredData(
@@ -458,7 +472,12 @@ export function resolveStructuredData(
   }
 
   if (path === '/felnottkepzes' || path.startsWith('/felnottkepzes/')) {
-    graph.push(...buildTrainingCatalogNodes());
+    graph.push(
+      ...buildTrainingCatalogNodes(
+        context.trainingProgrammes ?? felnottkepzesProgrammeGroups,
+        context.trainingCategories ?? felnottkepzesCategories,
+      ),
+    );
   }
 
   if (path === '/tanacsadas' || path.startsWith('/tanacsadas/')) {
@@ -506,7 +525,7 @@ export function resolveStructuredData(
   }
 
   if (path === '/referenciak') {
-    graph.push(...buildReviewNodes());
+    graph.push(...buildReviewNodes(context.testimonials ?? referenciakTestimonials));
   }
 
   return {

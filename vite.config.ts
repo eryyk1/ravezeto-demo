@@ -20,7 +20,7 @@ const ADMIN_ENV_KEYS = [
 
 const CONTACT_ENV_KEYS = ['RESEND_API_KEY', 'CONTACT_FROM_EMAIL'] as const;
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isSsrBuild }) => {
   const env = loadEnv(mode, process.cwd(), '');
   for (const key of [...ADMIN_ENV_KEYS, ...CONTACT_ENV_KEYS]) {
     if (env[key]) process.env[key] = env[key];
@@ -36,6 +36,8 @@ export default defineConfig(({ mode }) => {
     define: {
       __APP_BUILD_ID__: JSON.stringify(buildId),
     },
+    // The server bundle (.prerender/) must not carry a copy of public/.
+    build: { copyPublicDir: !isSsrBuild },
     plugins: [react(), adminAuthDevPlugin(viteRoot), contactApiDevPlugin(), cmsApiDevPlugin(viteRoot)],
     server: {
       watch: {

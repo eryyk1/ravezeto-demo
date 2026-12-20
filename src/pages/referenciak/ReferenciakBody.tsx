@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ClientFooter from '../../components/client/ClientFooter';
+import { toTestimonials } from '../../services/content/testimonials';
 import { useReferenciakPageContent, useReferences } from '../../services/content/useContent';
 import LogoFlow from './LogoFlow';
 import {
@@ -15,17 +16,7 @@ export default function ReferenciakBody() {
   const references = useReferences();
   const [hoveredPartner, setHoveredPartner] = useState<string | null>(null);
 
-  const testimonials = useMemo(
-    () =>
-      references.map((ref) => ({
-        id: ref.id,
-        logo: ref.title,
-        who: ref.who,
-        quotes: ref.quotes,
-        listItems: ref.listItems,
-      })),
-    [references],
-  );
+  const testimonials = useMemo(() => toTestimonials(references), [references]);
 
   const stats = page.stats;
 
