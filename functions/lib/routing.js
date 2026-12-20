@@ -52,8 +52,13 @@ const TANACSADAS_SUBPAGES = new Set([
  * Static head shell written by scripts/prerender-seo.mjs for this path, or null.
  * wrangler.jsonc sets html_handling "none", so the Worker must ask for the
  * index.html explicitly — otherwise every route gets the homepage head.
+ * The homepage has its own file, /_home/index.html (homepage head + pre-rendered
+ * body), because dist/index.html stays the empty shell for /admin, /jogi and
+ * unknown paths. /_home/index.html itself is not a known page path, so a direct
+ * request for it is a 404.
  */
 export function prerenderShellPath(path) {
+  if (path === '/') return '/_home/index.html';
   if (PRERENDER_ROUTES.has(path)) return `${path}/index.html`;
   if (TANACSADAS_SUBPAGES.has(path)) return '/tanacsadas/index.html';
   return null;

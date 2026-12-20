@@ -1,29 +1,39 @@
 /**
  * Checks the pre-rendered page bodies in dist/ (run with: npm run verify:prerender).
  *
- * Crawlers that do not run JavaScript read dist/<route>/index.html as served. Each
- * checked file must hold the I4 contract (one [data-prerendered] wrapper as the only
- * child of #root, hidden only by the head stylesheet, undone by a noscript rule),
- * exactly one <h1>, a minimum of visible words, resolvable local references and
- * the title of every active training. Thresholds are deliberately generic: an editor
+ * Crawlers that do not run JavaScript read the per-route files as served. Each of the
+ * 12 pages (list and file paths come from functions/lib/routing.js) must hold the I4
+ * contract (one [data-prerendered] wrapper as the only child of #root, hidden only by
+ * the head stylesheet, undone by the shared noscript rule), exactly one <h1>, a minimum
+ * of visible words, and resolvable local references; /felnottkepzes must list the title
+ * of every active training. dist/index.html must still have an empty #root (shell for
+ * /admin, /jogi and unknown paths). Thresholds are deliberately generic: an editor
  * shortening a text must not block a deploy. The visible word count is printed.
  *
- * A built-in self-test runs first: the page check must fail on the empty shell and on
- * a page hidden by the `hidden` attribute, and pass on a good page.
+ * A built-in self-test runs first: the page check must fail on the empty shell, on a
+ * page hidden by the `hidden` attribute and on text inside hidden subtrees, count text
+ * after such a subtree again, and pass on a good page.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isKnownPagePath, normalizePath } from '../functions/lib/routing.js';
-import { h1Count, rootChildCount, rootInner, visibleText, visibleWordCount } from './lib/prerender-checks.mjs';
+import {
+  HIDE_RULE,
+  NOSCRIPT_CSS,
+  PAGE_ROUTES,
+  h1Count,
+  pageFile,
+  rootChildCount,
+  rootInner,
+  visibleText,
+  visibleWordCount,
+} from './lib/prerender-checks.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(root, 'dist');
 const MIN_WORDS = 100;
-const ROUTES = ['/felnottkepzes']; // pre-rendered routes; grows with each ticket
-
-const HIDE_RULE = '#root>[data-prerendered]{display:none}';
-const NOSCRIPT_SHOW = '#root>[data-prerendered]{display:block}';
+const squash = (css) => css.replace(/\s+/g, '');
 
 /** Returns the list of failed-check messages for one page; empty means it passes. */
 function checkPage(html, { titles = [], refExists }) {
@@ -37,11 +47,11 @@ function checkPage(html, { titles = [], refExists }) {
     fail('expected exactly one [data-prerendered] wrapper as the only child of #root');
   }
   const head = html.slice(0, html.search(/<body\b/i));
-  if (!/<style data-prerender-style>/.test(head) || !head.replace(/\s+/g, '').includes(HIDE_RULE)) {
+  if (!/<style data-prerender-style>/.test(head) || !squash(head).includes(HIDE_RULE)) {
     fail('head lacks the <style data-prerender-style> hide rule');
   }
-  const noscript = head.match(/<noscript>\s*<style>([\s\S]*?)<\/style>\s*<\/noscript>/)?.[1].replace(/\s+/g, '') ?? '';
-  if (!noscript.includes(NOSCRIPT_SHOW) || !/\.rev[,{][^}]*opacity:1!important/.test(noscript)) {
+  const noscript = squash(head.match(/<noscript>\s*<style>([\s\S]*?)<\/style>\s*<\/noscript>/)?.[1] ?? '');
+  if (noscript !== squash(NOSCRIPT_CSS)) {
     fail('head lacks the <noscript><style> override');
   }
 
@@ -68,18 +78,33 @@ const ok = (cond, msg) => {
 };
 
 // Self-test: the page check must catch what it exists to catch.
-const GOOD_BODY = `<h1>Title</h1><p>${'word '.repeat(150)}</p><a href="/rolunk">link</a>`;
-const fixture = (wrapperAttrs) => `<!doctype html><html><head>
+const WORDS = (n) => 'word '.repeat(n);
+const GOOD_BODY = `<h1>Title</h1><p>${WORDS(150)}</p><a href="/rolunk">link</a>`;
+const fixture = (body = GOOD_BODY, wrapperAttrs = '') => `<!doctype html><html><head>
 <style data-prerender-style>${HIDE_RULE}</style>
-<noscript><style>${NOSCRIPT_SHOW}.rev,.tagrow .tag{opacity:1!important;transform:none!important}</style></noscript>
-</head><body><div id="root"><div data-prerendered${wrapperAttrs}>${GOOD_BODY}</div></div></body></html>`;
+<noscript><style>${NOSCRIPT_CSS}</style></noscript>
+</head><body><div id="root"><div data-prerendered${wrapperAttrs}>${body}</div></div></body></html>`;
 const selfOpts = { refExists: () => false };
-const shell = fs.existsSync(path.join(distDir, 'index.html'))
-  ? fs.readFileSync(path.join(distDir, 'index.html'), 'utf8')
-  : '<div id="root"></div>';
-ok(checkPage(fixture(''), selfOpts).problems.length === 0, 'self-test: good page passes');
-ok(checkPage(shell, selfOpts).problems.length > 0, 'self-test: empty shell fails');
-ok(checkPage(fixture(' hidden'), selfOpts).problems.length > 0, 'self-test: wrapper with hidden attribute fails');
+const selfProblems = (html) => checkPage(html, selfOpts).problems;
+const failsOnWords = (html) => selfProblems(html).some((p) => p.includes('visible words'));
+const shellFile = path.join(distDir, 'index.html');
+const shell = fs.existsSync(shellFile) ? fs.readFileSync(shellFile, 'utf8') : '<div id="root"></div>';
+ok(selfProblems(fixture()).length === 0, 'self-test: good page passes');
+ok(selfProblems(shell).length > 0, 'self-test: empty shell fails');
+ok(selfProblems(fixture(GOOD_BODY, ' hidden')).length > 0, 'self-test: wrapper with hidden attribute fails');
+// Text inside an inner hidden subtree is not counted; text after the subtree is.
+for (const attr of ['hidden', 'aria-hidden="true"', 'style="color:red;display:none"', 'style="visibility: hidden"']) {
+  const hiddenBlock = `<div ${attr}><section><p>${WORDS(150)}</p></section></div>`;
+  ok(failsOnWords(fixture(`<h1>Title</h1>${hiddenBlock}`)), `self-test: text inside a subtree with ${attr} is not counted`);
+  ok(
+    !failsOnWords(fixture(`<h1>Title</h1>${hiddenBlock}<p>${WORDS(150)}</p>`)),
+    `self-test: text after a closed ${attr} subtree is counted again`,
+  );
+}
+ok(
+  !failsOnWords(fixture(`<h1>Title</h1><div hidden><br><img src="/a.png"><p>x</p></div><p>${WORDS(150)}</p>`)),
+  'self-test: void elements inside a hidden subtree do not break the depth tracking',
+);
 
 // Real files.
 let titles = [];
@@ -94,8 +119,8 @@ const refExists = (ref) => {
   const file = path.join(distDir, ref);
   return file.startsWith(distDir) && fs.existsSync(file) && fs.statSync(file).isFile();
 };
-for (const route of ROUTES) {
-  const file = path.join(distDir, route, 'index.html');
+for (const route of PAGE_ROUTES) {
+  const file = path.join(distDir, pageFile(route));
   if (!fs.existsSync(file)) {
     ok(false, `${route}: ${path.relative(root, file)} does not exist`);
     continue;
@@ -108,6 +133,9 @@ for (const route of ROUTES) {
   for (const p of problems) ok(false, `${route}: ${p}`);
   if (!problems.length) ok(true, `${route}: pre-rendered page is sound`);
 }
+
+// dist/index.html is the shell for /admin, /jogi and unknown paths: it must stay empty.
+ok(fs.existsSync(shellFile) && rootInner(shell)?.trim() === '', 'dist/index.html keeps an empty #root');
 
 console.log(failures ? `\n${failures} failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

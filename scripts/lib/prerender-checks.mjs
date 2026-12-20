@@ -1,12 +1,42 @@
 /**
- * Shared HTML checks for pre-rendered pages (used by scripts/verify-prerender.mjs).
+ * Shared pieces for pre-rendered pages (used by scripts/prerender-pages.mjs and
+ * scripts/verify-prerender.mjs): the page list, the head rules and the HTML checks.
  * "Visible" text is what a crawler's text extractor keeps: it drops script/style/
  * noscript/template and every subtree flagged hidden, aria-hidden or display:none.
  * No dependencies; a tiny tag tokenizer is enough for React's well-formed output.
  */
+import { PRERENDER_ROUTES, prerenderShellPath } from '../../functions/lib/routing.js';
+
+/** The pre-rendered pages: the homepage plus every route the Worker has a head shell for. */
+export const PAGE_ROUTES = ['/', ...PRERENDER_ROUTES];
+
+/** File of a page below dist/ (the Worker serves the same path). */
+export const pageFile = (route) => {
+  const file = prerenderShellPath(route);
+  if (!file) throw new Error(`prerender: no shell path for ${route}`);
+  return file;
+};
+
+/**
+ * Hide rule (head) and the noscript override that undoes it and the reveals only JS
+ * performs (a JS-added class or toggle): scroll reveals (.rev, .tagrow .tag, the
+ * homepage .word-sec text, the Tanácsadás .ch-big headings) and the training
+ * descriptions (.g-body, shown only once a .g-card gets .open).
+ */
+export const HIDE_RULE = '#root>[data-prerendered]{display:none}';
+export const NOSCRIPT_SHOW = '#root>[data-prerendered]{display:block}';
+export const NOSCRIPT_CSS = `
+    ${NOSCRIPT_SHOW}
+    .rev,.tagrow .tag,.word-sec .big,.word-sec .rest,.word-sec p,.ch-big{opacity:1!important;transform:none!important}
+    .g-body{display:block!important}
+  `;
+export const HEAD_EXTRA = `  <style data-prerender-style>${HIDE_RULE}</style>
+  <noscript><style>${NOSCRIPT_CSS}</style></noscript>
+`;
+
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const HIDDEN_ATTR =
-  /(\shidden(?=[\s>=/])|aria-hidden=["']true["']|style=["'][^"']*(display:\s*none|visibility:\s*hidden))/i;
+  /(\shidden(?=[\s>=/]|$)|aria-hidden=["']true["']|style=["'][^"']*(display:\s*none|visibility:\s*hidden))/i;
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b([^>]*?)(\/?)>/g;
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
