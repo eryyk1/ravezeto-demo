@@ -9,8 +9,6 @@ import { createDefaultContent } from './services/content/defaults';
 import { contentStore } from './services/content/store';
 import { toTestimonials } from './services/content/testimonials';
 
-export { resolveStructuredData };
-
 /** Same content, from the same store getters, as StructuredDataManager reads in the browser. */
 export function structuredDataContext(): Required<StructuredDataContext> {
   return {

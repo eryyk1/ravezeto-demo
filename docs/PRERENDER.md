@@ -73,8 +73,13 @@ The hash function exists once, in `scripts/lib/prerender-content.mjs`.
 ## Verifying
 
 - `npm run verify:prerender` – checks `dist/` of a finished build: wrapper and head rules,
-  one `<h1>`, enough visible words, JSON-LD types per page, marker equals
-  `.prerender/content.json`. It also runs self-tests: the content loader (fake `fetch`: live,
+  one `<h1>` that is not the app's not-found heading (taken from a render of a path the app
+  does not know), enough visible words, at most 40 words inside hidden-flagged subtrees (menu
+  copy, icons, honeypot label; more means page text was hidden from text extractors), the app's
+  `/assets/…` script and stylesheet references of `dist/index.html` on every page, JSON-LD
+  types per page (Course, Review and Person only when the content has active trainings,
+  testimonials or team members), marker equals `.prerender/content.json`. It prints the
+  visible and hidden-flagged word counts per page. It also runs self-tests: the content loader (fake `fetch`: live,
   retry, HTTP error, wrong shape, timeout, no snapshot) and a source test (a changed payload
   must reach HTML and JSON-LD; without a payload the defaults come back).
 - `node scripts/live-audit.mjs <origin>` – read-only; section "6. Content without
@@ -94,6 +99,10 @@ build had to fall back to the snapshot or the defaults; check the build log for 
 - No hydration: the SPA replaces the pre-rendered block when it mounts.
 - The no-JS view shows every testimonial and training description expanded; the browser
   shows one testimonial at a time and collapses descriptions.
-- The CMS merge keeps the training programme texts from the code and takes only order and
-  active state from the stored content, so edited programme titles do not appear (in the
-  browser either).
+- The CMS merge (`mergeSiteContent` in `src/services/content/store.ts`) keeps the texts from
+  the code for training programmes, for the testimonials (references) and for the team
+  members that exist in the code, so edited texts of those do not appear (in the browser
+  either). From the stored content it takes `order` and `active` for all three, plus
+  `linkedInUrl` and `portrait` for team members. Stored testimonials that the code does not
+  have are kept whole (with their text); stored team members that the code does not have are
+  dropped.

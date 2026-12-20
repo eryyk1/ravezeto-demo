@@ -4,26 +4,33 @@
  * Crawlers that do not run JavaScript read the per-route files as served. Each of the
  * 12 pages (list and file paths come from functions/lib/routing.js) must hold the I4
  * contract (one [data-prerendered] wrapper as the only child of #root, hidden only by
- * the head stylesheet, undone by the shared noscript rule), exactly one <h1>, a minimum
- * of visible words, and resolvable local references; /felnottkepzes must list the title
- * of every active training. Each page holds exactly one JSON-LD block (the managed one)
- * with exactly one Organization node and the node types its content implies (Course per
- * active training, Review per testimonial, Person per active team member, FAQPage,
- * services), counted against the content the renderer used; /referenciak must show the
- * text of every testimonial (one .tst-item each, exactly one active) in its visible text; its Consent Mode / Google
- * tag head block is byte-identical to dist/index.html. dist/index.html must still have an empty #root (shell for
- * /admin, /jogi and unknown paths). Every page carries one rav-prerender marker (source,
- * content hash, build time) that equals .prerender/content.json, the content file
- * prerender-pages.mjs wrote: the expectations below are derived from that same content
- * (the render bundle's store gets it applied first), so an edited CMS text cannot fail
- * the build. Thresholds are deliberately generic: an editor
- * shortening a text must not block a deploy. The visible word count is printed.
+ * the head stylesheet, undone by the shared noscript rule), exactly one <h1> that is not
+ * the app's not-found heading (taken from a render of a path the app cannot know), a
+ * minimum of visible words, at most a small budget of words inside hidden-flagged
+ * subtrees (text extractors drop those), resolvable local references, and every
+ * /assets/... script and stylesheet reference of dist/index.html (without them the page
+ * stays blank with JavaScript). /felnottkepzes must list the title of every active training.
+ * Each page holds exactly one JSON-LD block (the managed one) with exactly one
+ * Organization node and the node types its content implies (FAQPage, services, and Course /
+ * Review / Person only when the content has active trainings / testimonials / team
+ * members), counted against the content the renderer used. /referenciak must show the
+ * text of every testimonial in its visible text (one .tst-item each, exactly one active
+ * when there are any). Its Consent Mode / Google tag head block is byte-identical to
+ * dist/index.html. dist/index.html must still have an empty #root (shell for /admin, /jogi
+ * and unknown paths). Every page carries one rav-prerender marker (source, content hash,
+ * build time) that equals .prerender/content.json, the content file prerender-pages.mjs
+ * wrote: the expectations are derived from that same content (the render bundle's store
+ * gets it applied first), so an edited or deactivated CMS item cannot fail the build.
+ * Thresholds are deliberately generic: an editor shortening a text must not block a
+ * deploy. The visible and hidden-flagged word counts are printed.
  *
  * A built-in self-test runs first: the page check must fail on the empty shell, on a
- * page hidden by the `hidden` attribute and on text inside hidden subtrees, count text
- * after such a subtree again, and pass on a good page; JSON-LD embedding must survive a
- * `</script>` payload, and the graph builder must follow the content it is given; the
- * content loader must pick live / snapshot / defaults correctly (fake fetch, no network).
+ * page hidden by the `hidden` attribute, on a large hidden-flagged block, on the
+ * not-found page and on a page without the app assets; it must not count text inside
+ * hidden subtrees as visible (but count text after such a subtree again), and pass on a
+ * good page or a small hidden block; JSON-LD embedding must survive a `</script>` payload,
+ * and the graph builder must follow the content it is given; the content loader must
+ * pick live / snapshot / defaults correctly (fake fetch, no network).
  * A permanent source test renders with a changed payload and checks that the HTML and
  * the JSON-LD follow it (and fall back to the defaults without one).
  */
@@ -39,23 +46,28 @@ import {
   NOSCRIPT_CSS,
   PAGE_ROUTES,
   consentBlock,
+  countWords,
   embedJsonLd,
   h1Count,
+  h1Text,
   jsonLdBlocks,
   pageFile,
   rootChildCount,
   rootInner,
+  splitText,
   visibleText,
-  visibleWordCount,
 } from './lib/prerender-checks.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(root, 'dist');
 const MIN_WORDS = 100;
+// Words that legitimately sit in hidden-flagged subtrees (mobile menu copy, decorative icons, the contact
+// form's honeypot label; at most 28 today). More means page text was hidden from text extractors.
+const MAX_HIDDEN_WORDS = 40;
 const squash = (css) => css.replace(/\s+/g, '');
 
 /** Returns the list of failed-check messages for one page; empty means it passes. */
-function checkPage(html, { titles = [], refExists }) {
+function checkPage(html, { titles = [], refExists, appRefs = [], notFoundH1 = '' }) {
   const problems = [];
   const fail = (msg) => problems.push(msg);
 
@@ -77,9 +89,13 @@ function checkPage(html, { titles = [], refExists }) {
   const h1 = h1Count(html);
   if (h1 !== 1) fail(`expected exactly one <h1>, found ${h1}`);
 
-  const text = visibleText(html);
-  const words = visibleWordCount(html);
+  if (notFoundH1 && h1Text(html) === notFoundH1) fail(`page is the app's not-found page (<h1> "${notFoundH1}")`);
+
+  const { visible: text, hidden: hiddenText } = splitText(html);
+  const words = countWords(text);
+  const hidden = countWords(hiddenText);
   if (words < MIN_WORDS) fail(`only ${words} visible words (minimum ${MIN_WORDS})`);
+  if (hidden > MAX_HIDDEN_WORDS) fail(`${hidden} words inside hidden-flagged subtrees (maximum ${MAX_HIDDEN_WORDS})`);
 
   for (const title of titles) if (!text.includes(title)) fail(`training title missing: ${title}`);
 
@@ -87,13 +103,23 @@ function checkPage(html, { titles = [], refExists }) {
   for (const ref of new Set(refs)) {
     if (!refExists(ref) && !isKnownPagePath(normalizePath(ref))) fail(`unresolved local reference: ${ref}`);
   }
-  return { problems, words };
+  for (const ref of appRefs) {
+    if (!refs.includes(ref)) fail(`app asset reference missing (page would stay blank with JavaScript): ${ref}`);
+  }
+  return { problems, words, hidden };
 }
+
+/** The /assets/… references (scripts, stylesheets) the app shell loads. */
+const appAssetRefs = (html) => [...new Set([...html.matchAll(/\s(?:src|href)=["'](\/assets\/[^"'#?]*)/g)].map((m) => m[1]))];
 
 
 const nodeTypes = (node) => [node['@type']].flat();
 const nodesOf = (graph, type) => graph.filter((n) => nodeTypes(n).includes(type));
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Content-derived node types are expected only when the content has such items (all deactivated is a valid publish). */
+const CONTENT_ITEMS = { Course: 'trainingTitles', Review: 'testimonials', Person: 'teamNames' };
+const requiresType = (type, content) => !(type in CONTENT_ITEMS) || content[CONTENT_ITEMS[type]].length > 0;
 
 /** Failed-check messages for the structured data of one page; empty means it passes. */
 function checkStructuredData(html, route, content, shellConsent) {
@@ -120,7 +146,7 @@ function checkStructuredData(html, route, content, shellConsent) {
   const orgs = nodesOf(graph, 'Organization').length;
   if (orgs !== 1) fail(`expected exactly one Organization node, found ${orgs}`);
   for (const type of EXPECTED_JSONLD_TYPES[route] ?? []) {
-    if (!nodesOf(graph, type).length) fail(`${type} node missing`);
+    if (!nodesOf(graph, type).length && requiresType(type, content)) fail(`${type} node missing`);
   }
 
   if (route === '/felnottkepzes') {
@@ -169,7 +195,7 @@ function checkTestimonials(html, testimonials) {
     problems.push(`.tst-item elements (${items.length}), testimonials (${testimonials.length}) and Review nodes (${reviews.length}) differ`);
   }
   const active = items.filter((c) => c.includes('on')).length;
-  if (active !== 1) problems.push(`expected exactly one active .tst-item, found ${active}`);
+  if (testimonials.length && active !== 1) problems.push(`expected exactly one active .tst-item, found ${active}`);
   return problems;
 }
 
@@ -193,12 +219,13 @@ const ok = (cond, msg) => {
 // Self-test: the page check must catch what it exists to catch.
 const WORDS = (n) => 'word '.repeat(n);
 const GOOD_BODY = `<h1>Title</h1><p>${WORDS(150)}</p><a href="/rolunk">link</a>`;
-const fixture = (body = GOOD_BODY, wrapperAttrs = '') => `<!doctype html><html><head>
+const fixture = (body = GOOD_BODY, wrapperAttrs = '', headExtra = '') => `<!doctype html><html><head>
 <style data-prerender-style>${HIDE_RULE}</style>
-<noscript><style>${NOSCRIPT_CSS}</style></noscript>
+<noscript><style>${NOSCRIPT_CSS}</style></noscript>${headExtra}
 </head><body><div id="root"><div data-prerendered${wrapperAttrs}>${body}</div></div></body></html>`;
 const selfOpts = { refExists: () => false };
-const selfProblems = (html) => checkPage(html, selfOpts).problems;
+const selfProblems = (html, opts = {}) => checkPage(html, { ...selfOpts, ...opts }).problems;
+const failsOnHidden = (html) => selfProblems(html).some((p) => p.includes('hidden-flagged'));
 const failsOnWords = (html) => selfProblems(html).some((p) => p.includes('visible words'));
 const shellFile = path.join(distDir, 'index.html');
 const shell = fs.existsSync(shellFile) ? fs.readFileSync(shellFile, 'utf8') : '<div id="root"></div>';
@@ -219,6 +246,25 @@ ok(
   'self-test: void elements inside a hidden subtree do not break the depth tracking',
 );
 
+// A hidden-flagged list next to enough visible text must not pass; a small hidden block (menu, icons) must.
+const hiddenList = `<div hidden><ul>${'<li>training description words</li>'.repeat(50)}</ul></div>`;
+ok(failsOnHidden(fixture(`<h1>Title</h1><p>${WORDS(150)}</p>${hiddenList}`)), 'self-test: ~150 words in a hidden subtree next to ~150 visible words fail on the hidden budget');
+ok(!failsOnHidden(fixture(`<h1>Title</h1><p>${WORDS(150)}</p><div hidden><p>${WORDS(10)}</p></div>`)), 'self-test: a small hidden block (~10 words) passes');
+ok(
+  selfProblems(fixture(`<h1>Title</h1><p>${WORDS(150)}</p>${hiddenList}`)).every((p) => !p.includes('visible words')),
+  'self-test: hidden words do not count towards the visible words',
+);
+
+// Self-test: a page that is the app's not-found page, and a page that lost the app's assets, fail.
+ok(selfProblems(fixture('<h1>Nincs <em>ilyen</em> oldal</h1>' + `<p>${WORDS(150)}</p>`), { notFoundH1: 'Nincs ilyen oldal' }).some((p) => p.includes('not-found')), 'self-test: a page with the not-found <h1> fails');
+ok(selfProblems(fixture(), { notFoundH1: 'Nincs ilyen oldal' }).length === 0, 'self-test: a page with another <h1> passes the not-found check');
+const appScript = '<script type="module" src="/assets/index-test.js"></script>';
+const appCss = '<link rel="stylesheet" href="/assets/index-test.css">';
+const appOpts = { appRefs: ['/assets/index-test.js', '/assets/index-test.css'], refExists: () => true };
+ok(selfProblems(fixture(GOOD_BODY, '', appScript + appCss), appOpts).length === 0, 'self-test: page with the app script and stylesheet passes');
+ok(selfProblems(fixture(GOOD_BODY, '', appCss), appOpts).some((p) => p.includes('/assets/index-test.js')), 'self-test: page without the module script fails');
+ok(selfProblems(fixture(GOOD_BODY, '', appScript), appOpts).some((p) => p.includes('/assets/index-test.css')), 'self-test: page without the stylesheet fails');
+
 // Self-test: JSON-LD embedding must survive hostile strings.
 const hostile = { text: '</script><script>alert(1)</script><!-- x -->', n: [1, '</SCRIPT>'] };
 const embedded = embedJsonLd(hostile);
@@ -233,6 +279,10 @@ ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }), '/kapcsolat', noConte
 ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }, { '@graph': [orgNode] }), '/x', noContent).length > 0, 'self-test: two JSON-LD blocks fail');
 ok(checkStructuredData(sdFixture({ '@graph': [orgNode, orgNode] }), '/x', noContent).length > 0, 'self-test: two Organization nodes fail');
 ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }), '/x', noContent).length === 0, 'self-test: one block with one Organization passes');
+const someContent = { trainingTitles: ['T'], testimonials: [{ who: 'W', quotes: ['Q'] }], teamNames: ['N'] };
+const missing = (route, content) => checkStructuredData(sdFixture({ '@graph': [orgNode] }), route, content).filter((p) => /^(Course|Review|Person) node missing/.test(p));
+ok(missing('/referenciak', noContent).length === 0 && missing('/rolunk', noContent).length === 0 && missing('/felnottkepzes', noContent).length === 0, 'self-test: no Review/Person/Course node is required when the content has no such items');
+ok(missing('/referenciak', someContent).length === 1 && missing('/rolunk', someContent).length === 1 && missing('/felnottkepzes', someContent).length === 1, 'self-test: Review/Person/Course nodes are required once the content has such items');
 
 // Self-test: the testimonial check must catch missing and hidden testimonials.
 const deckT = [
@@ -247,6 +297,7 @@ const deckHtml = ({ drop = false, hideSecond = false } = {}) => {
   return fixture(`<h1>Title</h1><p>${WORDS(150)}</p>${items}`).replace('</head>', `${embedJsonLd({ '@graph': [orgNode, ...deckT.map(review)] })}</head>`);
 };
 ok(checkTestimonials(deckHtml(), deckT).length === 0, 'self-test: page with every testimonial passes');
+ok(checkTestimonials(fixture(), []).length === 0, 'self-test: no testimonials in the content: no .tst-item and no active one expected');
 ok(checkTestimonials(deckHtml({ drop: true }), deckT).length > 0, 'self-test: a page missing one testimonial fails');
 ok(checkTestimonials(deckHtml({ hideSecond: true }), deckT).length > 0, 'self-test: an inactive testimonial inside a hidden subtree fails');
 
@@ -322,6 +373,21 @@ try {
 }
 const titles = content.trainingTitles;
 
+// The app's not-found page: rendered from a path the app cannot know, with the same content.
+let notFoundH1 = '';
+try {
+  const probe = entry.renderPage('/__prerender-not-found-probe__', used?.payload ?? undefined);
+  const probeHtml = fixture(probe.html);
+  notFoundH1 = h1Text(probeHtml);
+  ok(notFoundH1 !== '', 'not-found probe: the render bundle returns a page with an <h1>');
+  ok(
+    checkPage(probeHtml, { ...selfOpts, notFoundH1 }).problems.some((p) => p.includes('not-found')),
+    'self-test: a page built from the not-found probe render fails',
+  );
+} catch (err) {
+  ok(false, `not-found probe could not run: ${err.message}`);
+}
+
 // Source test: the pages follow the content they are rendered with (not the code files).
 try {
   const base = entry.defaultPublished();
@@ -358,6 +424,8 @@ try {
 }
 const shellConsent = consentBlock(shell);
 ok(shellConsent !== null, 'dist/index.html has the Consent Mode / Google tag block');
+const appRefs = appAssetRefs(shell);
+ok(appRefs.length > 0, `dist/index.html references the app assets (${appRefs.length})`);
 const refExists = (ref) => {
   const file = path.join(distDir, ref);
   return file.startsWith(distDir) && fs.existsSync(file) && fs.statSync(file).isFile();
@@ -368,11 +436,13 @@ for (const route of PAGE_ROUTES) {
     ok(false, `${route}: ${path.relative(root, file)} does not exist`);
     continue;
   }
-  const { problems, words } = checkPage(fs.readFileSync(file, 'utf8'), {
+  const { problems, words, hidden } = checkPage(fs.readFileSync(file, 'utf8'), {
     titles: route === '/felnottkepzes' ? titles : [],
     refExists,
+    appRefs,
+    notFoundH1,
   });
-  console.log(`INFO  ${route}: ${words} visible words`);
+  console.log(`INFO  ${route}: ${words} visible words, ${hidden} hidden-flagged`);
   const html = fs.readFileSync(file, 'utf8');
   problems.push(...checkMarker(html, used));
   problems.push(...checkStructuredData(html, route, content, shellConsent));

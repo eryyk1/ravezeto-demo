@@ -128,18 +128,21 @@ export function rootInner(html) {
   return doc.slice(start);
 }
 
-/** Text of the root content that survives the I5 hidden-subtree rules. */
-export function visibleText(html) {
+/**
+ * Text of the root content, split by the I5 hidden-subtree rules: `visible` is what a text
+ * extractor keeps, `hidden` is the text inside subtrees flagged hidden / aria-hidden / display:none.
+ */
+export function splitText(html) {
   const inner = rootInner(html);
-  if (inner === null) return '';
+  if (inner === null) return { visible: '', hidden: '' };
   const re = new RegExp(TAG.source, 'g');
-  let text = '';
+  const out = { visible: '', hidden: '' };
   let last = 0;
   let depth = 0;
   let hiddenAt = -1; // depth of the hidden subtree's children, -1 when none
   let m;
   const keep = (chunk) => {
-    if (hiddenAt < 0) text += ` ${chunk}`;
+    out[hiddenAt < 0 ? 'visible' : 'hidden'] += ` ${chunk}`;
   };
   while ((m = re.exec(inner))) {
     keep(inner.slice(last, m.index));
@@ -155,12 +158,21 @@ export function visibleText(html) {
     if (!leaf) depth += 1;
   }
   keep(inner.slice(last));
-  return decode(text).replace(/\s+/g, ' ').trim();
+  const tidy = (text) => decode(text).replace(/\s+/g, ' ').trim();
+  return { visible: tidy(out.visible), hidden: tidy(out.hidden) };
 }
 
-export function visibleWordCount(html) {
-  const text = visibleText(html);
-  return text ? text.split(' ').length : 0;
+/** Text of the root content that survives the I5 hidden-subtree rules. */
+export const visibleText = (html) => splitText(html).visible;
+
+export const countWords = (text) => (text ? text.split(' ').length : 0);
+
+export const visibleWordCount = (html) => countWords(splitText(html).visible);
+
+/** Text of the first <h1> in the root content ('' when there is none). */
+export function h1Text(html) {
+  const m = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(rootInner(html) ?? '');
+  return m ? decode(m[1].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim() : '';
 }
 
 /** Number of <h1> elements inside the root content. */

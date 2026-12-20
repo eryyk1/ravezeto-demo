@@ -64,6 +64,7 @@ Client: `src/services/content/cmsApi.ts`, `contentStore.publishToServer()`.
 
 - On load: `contentStore.syncPublishedFromServer()` → **`/api/cms/published`**, then `/cms/published.json`.
 - **Public routes do not read localStorage for content.**
+- The deployment build reads the published content (`GET /api/cms/published`) to pre-render the public pages; see `docs/PRERENDER.md`.
 - Admin routes may still cache draft in `localStorage` for UX/offline editing.
 
 ## 7. localStorage usage now
