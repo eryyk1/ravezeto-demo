@@ -1,5 +1,5 @@
 /**
- * Post-build: inject per-route title, meta, canonical and Organization JSON-LD
+ * Post-build: inject per-route title, meta and canonical
  * into static HTML shells so non-JS crawlers see correct SEO on main routes.
  */
 import fs from 'node:fs';
@@ -81,37 +81,6 @@ const ROUTES = [
   },
 ];
 
-const ORG_JSON_LD = {
-  '@context': 'https://schema.org',
-  '@type': ['Organization', 'EducationalOrganization'],
-  name: 'Rávezető Projekt Kft.',
-  telephone: ['+36 1 798 8033', '+36 70 513 4128'],
-  legalName:
-    'Rávezető Projekt Tanácsadó és Szolgáltató Korlátolt Felelősségű Társaság',
-  url: siteUrl,
-  taxID: '14448304-2-42',
-  identifier: [
-    {
-      '@type': 'PropertyValue',
-      propertyID: 'HU-cegjegyzekszam',
-      name: 'Cégjegyzékszám',
-      value: '01-09-904298',
-    },
-    {
-      '@type': 'PropertyValue',
-      propertyID: 'HU-felnottkepzesi-nyilvantartasi-szam',
-      name: 'Felnőttképzési nyilvántartási szám',
-      value: 'B/2020/001943',
-    },
-    {
-      '@type': 'PropertyValue',
-      propertyID: 'HU-felnottkepzesi-engedelyszam',
-      name: 'Felnőttképzési engedélyszám',
-      value: 'E/2021/000106',
-    },
-  ],
-};
-
 function injectSeo(html, route) {
   const canonical = `${siteUrl}${route.path}`;
   let next = html;
@@ -145,11 +114,6 @@ function injectSeo(html, route) {
     /<meta name="twitter:description" content="[^"]*"\s*\/?>/,
     `<meta name="twitter:description" content="${route.description}" />`,
   );
-
-  const jsonLd = `<script type="application/ld+json" data-prerender="organization">${JSON.stringify(ORG_JSON_LD)}</script>`;
-  if (!next.includes('data-prerender="organization"')) {
-    next = next.replace('</head>', `  ${jsonLd}\n  </head>`);
-  }
 
   return next;
 }

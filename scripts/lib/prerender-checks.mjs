@@ -34,6 +34,30 @@ export const HEAD_EXTRA = `  <style data-prerender-style>${HIDE_RULE}</style>
   <noscript><style>${NOSCRIPT_CSS}</style></noscript>
 `;
 
+/** The single JSON-LD block of a pre-rendered page; the browser's StructuredDataManager replaces it. */
+export const JSON_LD_OPEN = '<script type="application/ld+json" data-managed="structured-data">';
+
+/**
+ * JSON-LD <script> element for a data object. Every `<` becomes \u003c, so no string
+ * (CMS text included) can end the script element (`</script`) or open a comment (`<!--`).
+ */
+export const embedJsonLd = (data) => `${JSON_LD_OPEN}${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+
+/** All JSON-LD script elements of a document as { attrs, body } (body is the raw text). */
+export const jsonLdBlocks = (html) =>
+  [...html.matchAll(/<script\b([^>]*\btype=["']application\/ld\+json["'][^>]*)>([\s\S]*?)<\/script>/gi)].map((m) => ({
+    attrs: m[1],
+    body: m[2],
+  }));
+
+/** Head part from the Consent Mode comment through the Google tag container end comment. */
+export const consentBlock = (html) => {
+  const start = html.indexOf('<!-- Google Consent Mode v2');
+  const endMark = '<!-- End Google tag container -->';
+  const end = html.indexOf(endMark);
+  return start < 0 || end < start ? null : html.slice(start, end + endMark.length);
+};
+
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const HIDDEN_ATTR =
   /(\shidden(?=[\s>=/]|$)|aria-hidden=["']true["']|style=["'][^"']*(display:\s*none|visibility:\s*hidden))/i;

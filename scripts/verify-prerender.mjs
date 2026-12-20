@@ -6,13 +6,18 @@
  * contract (one [data-prerendered] wrapper as the only child of #root, hidden only by
  * the head stylesheet, undone by the shared noscript rule), exactly one <h1>, a minimum
  * of visible words, and resolvable local references; /felnottkepzes must list the title
- * of every active training. dist/index.html must still have an empty #root (shell for
+ * of every active training. Each page holds exactly one JSON-LD block (the managed one)
+ * with exactly one Organization node and the node types its content implies (Course per
+ * active training, Review per testimonial, Person per active team member, FAQPage,
+ * services), counted against the content the renderer used; its Consent Mode / Google
+ * tag head block is byte-identical to dist/index.html. dist/index.html must still have an empty #root (shell for
  * /admin, /jogi and unknown paths). Thresholds are deliberately generic: an editor
  * shortening a text must not block a deploy. The visible word count is printed.
  *
  * A built-in self-test runs first: the page check must fail on the empty shell, on a
  * page hidden by the `hidden` attribute and on text inside hidden subtrees, count text
- * after such a subtree again, and pass on a good page.
+ * after such a subtree again, and pass on a good page; JSON-LD embedding must survive a
+ * `</script>` payload, and the graph builder must follow the content it is given.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +27,10 @@ import {
   HIDE_RULE,
   NOSCRIPT_CSS,
   PAGE_ROUTES,
+  consentBlock,
+  embedJsonLd,
   h1Count,
+  jsonLdBlocks,
   pageFile,
   rootChildCount,
   rootInner,
@@ -71,6 +79,61 @@ function checkPage(html, { titles = [], refExists }) {
   return { problems, words };
 }
 
+
+const FAQ_ROUTES = new Set(['/', '/palyazatok', '/tanacsadas', '/felnottkepzes', '/kapcsolat']);
+const nodeTypes = (node) => [node['@type']].flat();
+const nodesOf = (graph, type) => graph.filter((n) => nodeTypes(n).includes(type));
+const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Failed-check messages for the structured data of one page; empty means it passes. */
+function checkStructuredData(html, route, content, shellConsent) {
+  const problems = [];
+  const fail = (msg) => problems.push(msg);
+  const blocks = jsonLdBlocks(html);
+  if (html.includes('data-prerender="organization"')) fail('leftover data-prerender="organization" block');
+  if (blocks.length !== 1) {
+    fail(`expected exactly one JSON-LD block, found ${blocks.length}`);
+    return problems;
+  }
+  if (!/data-managed=["']structured-data["']/.test(blocks[0].attrs)) fail('JSON-LD block lacks data-managed="structured-data"');
+  let graph;
+  try {
+    graph = JSON.parse(blocks[0].body)['@graph'];
+  } catch (err) {
+    fail(`JSON-LD block does not parse: ${err.message}`);
+    return problems;
+  }
+  if (!Array.isArray(graph)) {
+    fail('JSON-LD has no @graph array');
+    return problems;
+  }
+  const orgs = nodesOf(graph, 'Organization').length;
+  if (orgs !== 1) fail(`expected exactly one Organization node, found ${orgs}`);
+  if (FAQ_ROUTES.has(route) && !nodesOf(graph, 'FAQPage').length) fail('FAQPage node missing');
+
+  if (route === '/felnottkepzes') {
+    const names = nodesOf(graph, 'Course').map((n) => n.name);
+    if (!sameList(names, content.trainingTitles)) fail(`Course names differ from the ${content.trainingTitles.length} active training titles`);
+    if (!nodesOf(graph, 'ItemList').length) fail('ItemList node missing');
+  }
+  if (route === '/referenciak') {
+    const bodies = nodesOf(graph, 'Review').map((n) => n.reviewBody);
+    if (!sameList(bodies, content.testimonials.map((t) => t.quotes.join(' ')))) {
+      fail(`Review nodes (${bodies.length}) differ from the ${content.testimonials.length} testimonials`);
+    }
+  }
+  if (route === '/rolunk') {
+    const names = nodesOf(graph, 'Person').map((n) => n.name);
+    if (!sameList(names, content.teamNames)) fail(`Person names differ from the ${content.teamNames.length} active team members`);
+  }
+  if (route === '/tanacsadas') {
+    const services = nodesOf(graph, 'ItemList').flatMap((l) => l.itemListElement.map((e) => e.item)).filter((i) => i['@type'] === 'Service');
+    if (!services.length) fail('services ItemList with Service items missing');
+  }
+  if (shellConsent && consentBlock(html) !== shellConsent) fail('Consent Mode / Google tag head block differs from dist/index.html');
+  return problems;
+}
+
 let failures = 0;
 const ok = (cond, msg) => {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`);
@@ -106,15 +169,55 @@ ok(
   'self-test: void elements inside a hidden subtree do not break the depth tracking',
 );
 
+// Self-test: JSON-LD embedding must survive hostile strings.
+const hostile = { text: '</script><script>alert(1)</script><!-- x -->', n: [1, '</SCRIPT>'] };
+const embedded = embedJsonLd(hostile);
+const [embeddedBlock] = jsonLdBlocks(embedded);
+ok(jsonLdBlocks(embedded).length === 1, 'self-test: embedded JSON-LD stays a single script element');
+ok(!/<\/script|<!--/i.test(embeddedBlock?.body ?? '<'), 'self-test: embedded JSON-LD text contains no </script or <!--');
+ok(JSON.stringify(JSON.parse(embeddedBlock?.body ?? 'null')) === JSON.stringify(hostile), 'self-test: embedded JSON-LD round-trips unchanged');
+const sdFixture = (...datas) => `<head>${datas.map(embedJsonLd).join('')}</head>`;
+const orgNode = { '@type': ['Organization', 'EducationalOrganization'] };
+const noContent = { trainingTitles: [], testimonials: [], teamNames: [] };
+ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }), '/kapcsolat', noContent).some((p) => p.includes('FAQPage')), 'self-test: missing FAQPage is caught');
+ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }, { '@graph': [orgNode] }), '/x', noContent).length > 0, 'self-test: two JSON-LD blocks fail');
+ok(checkStructuredData(sdFixture({ '@graph': [orgNode, orgNode] }), '/x', noContent).length > 0, 'self-test: two Organization nodes fail');
+ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }), '/x', noContent).length === 0, 'self-test: one block with one Organization passes');
+
 // Real files.
-let titles = [];
+let entry;
+let content = { trainingTitles: [], testimonials: [], teamNames: [] };
 try {
-  const entry = await import(pathToFileURL(path.join(root, '.prerender', 'entry-prerender.js')).href);
-  titles = entry.getActiveTrainingTitles();
-  console.log(`INFO  ${titles.length} active training titles from the render bundle`);
+  entry = await import(pathToFileURL(path.join(root, '.prerender', 'entry-prerender.js')).href);
+  content = entry.getRenderedContent();
+  console.log(
+    `INFO  rendered content: ${content.trainingTitles.length} active trainings, ${content.testimonials.length} testimonials, ${content.teamNames.length} active team members`,
+  );
 } catch (err) {
   ok(false, `render bundle .prerender/entry-prerender.js unusable: ${err.message}`);
 }
+const titles = content.trainingTitles;
+
+// Source test: the graph follows the content it is given (not the code files).
+try {
+  const ctx = entry.structuredDataContext();
+  const firstGroup = ctx.trainingProgrammes[0];
+  const changed = {
+    ...ctx,
+    trainingProgrammes: [
+      { ...firstGroup, items: [{ ...firstGroup.items[0], title: 'SOURCE-TEST képzés' }, ...firstGroup.items.slice(1)] },
+      ...ctx.trainingProgrammes.slice(1),
+    ],
+    testimonials: [{ ...ctx.testimonials[0], quotes: ['SOURCE-TEST idézet'] }, ...ctx.testimonials.slice(1)],
+  };
+  const graphOf = (route) => entry.resolveStructuredData(route, changed)['@graph'];
+  ok(nodesOf(graphOf('/felnottkepzes'), 'Course')[0]?.name === 'SOURCE-TEST képzés', 'source test: changed training title reaches the Course node');
+  ok(nodesOf(graphOf('/referenciak'), 'Review')[0]?.reviewBody === 'SOURCE-TEST idézet', 'source test: changed testimonial quote reaches the Review body');
+} catch (err) {
+  ok(false, `source test could not run: ${err.message}`);
+}
+const shellConsent = consentBlock(shell);
+ok(shellConsent !== null, 'dist/index.html has the Consent Mode / Google tag block');
 const refExists = (ref) => {
   const file = path.join(distDir, ref);
   return file.startsWith(distDir) && fs.existsSync(file) && fs.statSync(file).isFile();
@@ -130,6 +233,8 @@ for (const route of PAGE_ROUTES) {
     refExists,
   });
   console.log(`INFO  ${route}: ${words} visible words`);
+  const html = fs.readFileSync(file, 'utf8');
+  problems.push(...checkStructuredData(html, route, content, shellConsent));
   for (const p of problems) ok(false, `${route}: ${p}`);
   if (!problems.length) ok(true, `${route}: pre-rendered page is sound`);
 }
