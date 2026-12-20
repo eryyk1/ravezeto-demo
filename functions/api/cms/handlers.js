@@ -7,10 +7,31 @@ import {
   readPublishedFromAssets,
   writeCmsState,
 } from '../../lib/cmsStorage.js';
+import { requestRebuild } from '../../lib/deployHook.js';
 import { planLegalSync, readLegal, validateLegal } from '../../lib/legalHtml.js';
 
 async function requireAdmin(request, env) {
   return requireActiveAdmin(request, env);
+}
+
+/**
+ * Rebuilds the pre-rendered pages after published content was written. With the Worker's
+ * ctx it runs in the background and never delays or changes the response; without ctx
+ * (tests, other callers) the returned promise is awaited.
+ */
+function rebuildAfterWrite(env, ctx) {
+  const pending = requestRebuild(env);
+  if (typeof ctx?.waitUntil !== 'function') return pending;
+  ctx.waitUntil(pending);
+}
+
+/** The stored published content as JSON ('null' when none); undefined if it cannot be read. */
+async function readStoredPublishedJson(env) {
+  try {
+    return JSON.stringify((await readCmsState(env))?.published ?? null);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function handleCmsPublishedGet(_request, env) {
@@ -38,7 +59,7 @@ export async function handleCmsStateGet(request, env) {
   return jsonResponse({ state });
 }
 
-export async function handleCmsStatePut(request, env) {
+export async function handleCmsStatePut(request, env, ctx) {
   const auth = await requireAdmin(request, env);
   if (auth.error) return auth.error;
 
@@ -53,14 +74,19 @@ export async function handleCmsStatePut(request, env) {
     return jsonResponse({ error: 'Missing state object' }, 400);
   }
 
+  // Restoring a version or resetting can change the published part; draft saves cannot.
+  const storedPublished = await readStoredPublishedJson(env);
   const result = await writeCmsState(env, body.state);
   if (!result.ok) {
     return jsonResponse({ error: result.error }, 503);
   }
+  if (storedPublished !== JSON.stringify(body.state.published ?? null)) {
+    await rebuildAfterWrite(env, ctx);
+  }
   return jsonResponse({ ok: true });
 }
 
-export async function handleCmsPublishPost(request, env) {
+export async function handleCmsPublishPost(request, env, ctx) {
   const auth = await requireAdmin(request, env);
   if (auth.error) return auth.error;
 
@@ -80,6 +106,7 @@ export async function handleCmsPublishPost(request, env) {
   if (!result.ok) {
     return jsonResponse({ error: result.error }, 503);
   }
+  await rebuildAfterWrite(env, ctx);
 
   return jsonResponse({
     ok: true,
@@ -102,7 +129,7 @@ export async function handleCmsPublishPost(request, env) {
  * - A draft field is only updated when it still equals the old published value,
  *   so unpublished admin edits are never overwritten.
  */
-export async function handleCmsLegalSyncPost(request, env) {
+export async function handleCmsLegalSyncPost(request, env, ctx) {
   const auth = await requireAdmin(request, env);
   if (auth.error) return auth.error;
 
@@ -157,6 +184,7 @@ export async function handleCmsLegalSyncPost(request, env) {
   if (!result.ok) {
     return jsonResponse({ error: result.error }, 503);
   }
+  await rebuildAfterWrite(env, ctx);
   return jsonResponse({ ok: true, applied: true, changed: true, fields: plan.fields, legal });
 }
 

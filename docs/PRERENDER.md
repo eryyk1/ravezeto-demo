@@ -87,12 +87,78 @@ The hash function exists once, in `scripts/lib/prerender-content.mjs`.
   that the marker exists, and compares the marker hash with the hash of
   `<origin>/api/cms/published`. It prints the marker's `built` time.
 
+## Rebuild after publish
+
+Visitors with JavaScript see published CMS content at once (the SPA reads it from KV). The
+pre-rendered pages only change with a new build, so the Worker asks Workers Builds for one
+through a **Deploy Hook** after published content was written:
+
+- `POST /api/cms/publish` – after every successful publish.
+- `POST /api/cms/legal` – only when `{"apply": true}` actually changed and wrote the legal
+  texts (not for a dry run, not when nothing changed).
+- `PUT /api/cms/state` – only when the stored `published` part differs from the one before
+  the write (restoring a version, resetting). Saving a draft does not trigger a build. The
+  check costs one extra KV read per save.
+
+The request is sent only after a successful admin authentication and a successful KV write,
+in the background (`ctx.waitUntil`): it never delays or changes the response, and a missing,
+wrong or failing hook never makes a publish fail. A new build takes a few minutes; while one
+is still queued, further requests do not start another (Workers Builds allows 10 builds per
+minute per Worker). Code: `functions/lib/deployHook.js`; test: `npm run verify:deploy-hook`.
+
+### Set up
+
+1. Cloudflare dashboard: **Workers & Pages → ravezeto → Settings → Builds → Deploy Hooks**.
+   Create a hook (e.g. `cms-publish`) for branch `main` and copy its URL.
+2. Store the URL as the Worker secret `DEPLOY_HOOK_URL`: in the dashboard (**Settings →
+   Variables and Secrets**, type *Secret*) or with `npx wrangler secret put DEPLOY_HOOK_URL`
+   and paste the URL at the prompt. Do not put it in `wrangler.jsonc`, `.env` files that are
+   committed, a command line argument, chat, tickets or screenshots.
+
+The URL is the credential: anyone who has it can trigger builds. Never commit, log or paste
+it anywhere. The Worker accepts only the exact form
+`https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/<id>` (no query, no
+fragment, no other host, path or port; surrounding whitespace is ignored) and does not follow
+redirects; anything else is refused without a request.
+
+### Rotate or switch off
+
+- **Rotate** (e.g. the URL leaked): delete the hook in the dashboard (the old URL stops
+  working at once), create a new one, and update the `DEPLOY_HOOK_URL` secret.
+- **Switch off**: delete the secret (`npx wrangler secret delete DEPLOY_HOOK_URL` or the
+  dashboard) or delete the hook. Without the secret the feature does nothing.
+
+### Log lines
+
+At most one line per triggering request in the Worker logs; it never contains the URL:
+
+- `deploy-hook: requested status=<2xx>` – the build was requested.
+- `deploy-hook: not-configured` – no `DEPLOY_HOOK_URL` secret; nothing was sent.
+- `deploy-hook: rejected-url` – the secret is not a Deploy Hook URL of the form above;
+  nothing was sent. Check the stored value.
+- `deploy-hook: failed status=<code>` – Cloudflare answered with a non-2xx status (e.g. 404
+  for a deleted hook, 429 for the rate limit) or a redirect.
+- `deploy-hook: failed` – network error or no answer within 5 s.
+
+The publish itself succeeded in every case; after a `failed` line, re-run the deployment build
+by hand or publish again.
+
+### Checking freshness
+
+`node scripts/live-audit.mjs https://www.ravezeto.hu`, section 6, compares the marker hash of
+the pre-rendered pages with the hash of the live `/api/cms/published` and prints the marker's
+`built` time. A few minutes after a publish the hashes should be equal again.
+
 ## A stale marker
 
 `FAIL … content was published after the last build` means the CMS content changed after the
-deployed pages were built; crawlers still see the older text. Refresh by re-running the
-deployment build (it fetches the live content again). `WARN … marker src` means the last
-build had to fall back to the snapshot or the defaults; check the build log for the reason.
+deployed pages were built; crawlers still see the older text. Right after a publish this is
+expected until the build requested by the Deploy Hook (see "Rebuild after publish") has been
+deployed, usually a few minutes. If it persists, check the Worker logs for a `deploy-hook:`
+line and the build history (Workers & Pages → ravezeto → Deployments / Builds); without a
+configured hook, or after a `failed` line, refresh by re-running the deployment build (it
+fetches the live content again). `WARN … marker src` means the last build had to fall back to
+the snapshot or the defaults; check the build log for the reason.
 
 ## Known limits
 
