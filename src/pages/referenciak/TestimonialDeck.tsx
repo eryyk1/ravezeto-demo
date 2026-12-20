@@ -20,7 +20,6 @@ export default function TestimonialDeck({ items }: TestimonialDeckProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [transitioning, setTransitioning] = useState(false);
   const timerRef = useRef<number | null>(null);
-  const active = items[activeIndex];
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -71,26 +70,30 @@ export default function TestimonialDeck({ items }: TestimonialDeckProps) {
   const pause = () => clearTimer();
   const resume = () => restartTimer();
 
-  if (!active) return null;
+  if (items.length === 0) return null;
 
   return (
     <>
       <div className="tst rev" onMouseEnter={pause} onMouseLeave={resume}>
         <div className="tst-card">
           <div className={`tst-inner${transitioning ? ' out' : ''}`}>
-            <blockquote className="tst-quote">
-              {active.quotes.map((quote) => (
-                <p key={quote.slice(0, 48)}>{quote}</p>
-              ))}
-              {active.listItems && active.listItems.length > 0 && (
-                <ul>
-                  {active.listItems.map((line) => (
-                    <li key={line}>{line}</li>
+            {items.map((item, index) => (
+              <div key={item.id} className={`tst-item${index === activeIndex ? ' on' : ''}`}>
+                <blockquote className="tst-quote">
+                  {item.quotes.map((quote) => (
+                    <p key={quote.slice(0, 48)}>{quote}</p>
                   ))}
-                </ul>
-              )}
-            </blockquote>
-            <div className="tst-who">{active.who}</div>
+                  {item.listItems && item.listItems.length > 0 && (
+                    <ul>
+                      {item.listItems.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  )}
+                </blockquote>
+                <div className="tst-who">{item.who}</div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

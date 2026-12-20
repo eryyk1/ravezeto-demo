@@ -9,7 +9,8 @@
  * of every active training. Each page holds exactly one JSON-LD block (the managed one)
  * with exactly one Organization node and the node types its content implies (Course per
  * active training, Review per testimonial, Person per active team member, FAQPage,
- * services), counted against the content the renderer used; its Consent Mode / Google
+ * services), counted against the content the renderer used; /referenciak must show the
+ * text of every testimonial (one .tst-item each, exactly one active) in its visible text; its Consent Mode / Google
  * tag head block is byte-identical to dist/index.html. dist/index.html must still have an empty #root (shell for
  * /admin, /jogi and unknown paths). Thresholds are deliberately generic: an editor
  * shortening a text must not block a deploy. The visible word count is printed.
@@ -134,6 +135,34 @@ function checkStructuredData(html, route, content, shellConsent) {
   return problems;
 }
 
+const normSpace = (text) => text.replace(/\s+/g, ' ').trim();
+const tstItems = (html) => [...html.matchAll(/\sclass="([^"]*)"/g)].map((m) => m[1].split(/\s+/)).filter((c) => c.includes('tst-item'));
+
+/** Failed-check messages for the testimonial deck of /referenciak: every testimonial readable, one active. */
+function checkTestimonials(html, testimonials) {
+  const problems = [];
+  const text = visibleText(html);
+  for (const t of testimonials) {
+    for (const line of [...t.quotes, t.who]) {
+      if (!text.includes(normSpace(line))) problems.push(`testimonial text missing from the visible text: ${normSpace(line).slice(0, 48)}…`);
+    }
+  }
+  const items = tstItems(html);
+  const reviews = jsonLdBlocks(html).flatMap((b) => {
+    try {
+      return nodesOf(JSON.parse(b.body)['@graph'] ?? [], 'Review');
+    } catch {
+      return [];
+    }
+  });
+  if (items.length !== testimonials.length || items.length !== reviews.length) {
+    problems.push(`.tst-item elements (${items.length}), testimonials (${testimonials.length}) and Review nodes (${reviews.length}) differ`);
+  }
+  const active = items.filter((c) => c.includes('on')).length;
+  if (active !== 1) problems.push(`expected exactly one active .tst-item, found ${active}`);
+  return problems;
+}
+
 let failures = 0;
 const ok = (cond, msg) => {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`);
@@ -183,6 +212,22 @@ ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }), '/kapcsolat', noConte
 ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }, { '@graph': [orgNode] }), '/x', noContent).length > 0, 'self-test: two JSON-LD blocks fail');
 ok(checkStructuredData(sdFixture({ '@graph': [orgNode, orgNode] }), '/x', noContent).length > 0, 'self-test: two Organization nodes fail');
 ok(checkStructuredData(sdFixture({ '@graph': [orgNode] }), '/x', noContent).length === 0, 'self-test: one block with one Organization passes');
+
+// Self-test: the testimonial check must catch missing and hidden testimonials.
+const deckT = [
+  { who: 'Anna, Cég', quotes: ['Első idézet "x" & y.', 'Második bekezdés.'] },
+  { who: 'Béla, Másik', quotes: ['Harmadik idézet.'] },
+];
+const deckHtml = ({ drop = false, hideSecond = false } = {}) => {
+  const item = (i, t) =>
+    `<div class="tst-item${i === 0 ? ' on' : ''}"${i === 1 && hideSecond ? ' hidden' : ''}><blockquote>${t.quotes.map((q) => `<p>${q.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}</p>`).join('')}</blockquote><div>${t.who}</div></div>`;
+  const items = deckT.map((t, i) => (drop && i === 1 ? '' : item(i, t))).join('');
+  const review = (t) => ({ '@type': 'Review', reviewBody: t.quotes.join(' ') });
+  return fixture(`<h1>Title</h1><p>${WORDS(150)}</p>${items}`).replace('</head>', `${embedJsonLd({ '@graph': [orgNode, ...deckT.map(review)] })}</head>`);
+};
+ok(checkTestimonials(deckHtml(), deckT).length === 0, 'self-test: page with every testimonial passes');
+ok(checkTestimonials(deckHtml({ drop: true }), deckT).length > 0, 'self-test: a page missing one testimonial fails');
+ok(checkTestimonials(deckHtml({ hideSecond: true }), deckT).length > 0, 'self-test: an inactive testimonial inside a hidden subtree fails');
 
 // Real files.
 let entry;
@@ -235,6 +280,7 @@ for (const route of PAGE_ROUTES) {
   console.log(`INFO  ${route}: ${words} visible words`);
   const html = fs.readFileSync(file, 'utf8');
   problems.push(...checkStructuredData(html, route, content, shellConsent));
+  if (route === '/referenciak') problems.push(...checkTestimonials(html, content.testimonials));
   for (const p of problems) ok(false, `${route}: ${p}`);
   if (!problems.length) ok(true, `${route}: pre-rendered page is sound`);
 }

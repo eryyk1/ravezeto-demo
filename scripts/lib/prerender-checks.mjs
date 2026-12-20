@@ -21,7 +21,8 @@ export const pageFile = (route) => {
  * Hide rule (head) and the noscript override that undoes it and the reveals only JS
  * performs (a JS-added class or toggle): scroll reveals (.rev, .tagrow .tag, the
  * homepage .word-sec text, the Tanácsadás .ch-big headings) and the training
- * descriptions (.g-body, shown only once a .g-card gets .open).
+ * descriptions (.g-body, shown only once a .g-card gets .open) and the testimonials of
+ * the Referenciák deck (all shown, the active one is otherwise chosen by JS).
  */
 export const HIDE_RULE = '#root>[data-prerendered]{display:none}';
 export const NOSCRIPT_SHOW = '#root>[data-prerendered]{display:block}';
@@ -29,6 +30,8 @@ export const NOSCRIPT_CSS = `
     ${NOSCRIPT_SHOW}
     .rev,.tagrow .tag,.word-sec .big,.word-sec .rest,.word-sec p,.ch-big{opacity:1!important;transform:none!important}
     .g-body{display:block!important}
+    .tst-item{display:block!important}
+    .tst-item+.tst-item{margin-top:2rem}
   `;
 export const HEAD_EXTRA = `  <style data-prerender-style>${HIDE_RULE}</style>
   <noscript><style>${NOSCRIPT_CSS}</style></noscript>
