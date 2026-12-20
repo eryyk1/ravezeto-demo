@@ -74,7 +74,9 @@ export async function handleCmsStatePut(request, env, ctx) {
     return jsonResponse({ error: 'Missing state object' }, 400);
   }
 
-  // Restoring a version or resetting can change the published part; draft saves cannot.
+  // Rebuild exactly when the published part differs from the stored one: normally only on a
+  // version restore or reset, but also when a save from a stale editor tab carries another
+  // published part. If the stored state cannot be read, the save still rebuilds (safe side).
   const storedPublished = await readStoredPublishedJson(env);
   const result = await writeCmsState(env, body.state);
   if (!result.ok) {

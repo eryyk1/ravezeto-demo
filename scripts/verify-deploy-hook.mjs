@@ -6,7 +6,7 @@
  *
  *   node scripts/verify-deploy-hook.mjs
  *
- * Item 7 compares the responses with those of the unchanged `main` version: the
+ * Item 7 compares the responses with those of BASELINE_REF (before the hook existed): the
  * `functions/` and `worker/` trees of BASELINE_REF are extracted with `git archive` into a
  * temporary directory outside the repository and that copy of the Worker is called with
  * the same requests and the same initial KV state.
@@ -17,10 +17,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// The last commit before the deploy hook existed. Item 7 compares the three CMS write
+// endpoints' responses (and the stored KV) with this version; a deliberate change to those
+// responses must move this ref on purpose, in the same change.
 const BASELINE_REF = 'ff4c66b';
-// AbortSignal.timeout() timers do not keep Node alive; this does, until process.exit below.
-setInterval(() => {}, 60_000);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// ---- watchdog: the whole suite runs in about a second. If nothing is printed for
+// STALL_MS (e.g. a hook request without a timeout never settles), fail loudly instead of
+// waiting forever. Every console line below restarts the timer. The timer also keeps Node
+// alive, which AbortSignal.timeout() timers do not, until process.exit below.
+const STALL_MS = 5000;
+const watchdog = setTimeout(() => {
+  const lastSection = logLines.findLast((l) => l.startsWith('-- ')) ?? '(before the first section)';
+  const lastResult = logLines.findLast((l) => /^(PASS|FAIL) {2}/.test(l)) ?? '(none)';
+  console.log(`FAIL  watchdog: no progress for ${STALL_MS / 1000} s in "${lastSection}"; the case after "${lastResult}" never finished`);
+  process.exit(1);
+}, STALL_MS);
 
 // ---- console capture (item 8): every line printed during the suite is kept and checked.
 const logLines = [];
@@ -28,6 +41,7 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
   const original = console[level].bind(console);
   console[level] = (...args) => {
     logLines.push(args.map((a) => (a instanceof Error ? `${a.message}\n${a.stack}` : typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+    watchdog.refresh();
     original(...args);
   };
 }
@@ -48,7 +62,7 @@ try {
   console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
   process.exit(1);
 }
-const { DEPLOY_HOOK_PREFIX, requestRebuild } = deployHook;
+const { DEPLOY_HOOK_PREFIX, DEPLOY_HOOK_TIMEOUT_MS, requestRebuild } = deployHook;
 const { default: worker } = await import('../worker/index.js');
 const { handleCmsPublishPost } = await import('../functions/api/cms/handlers.js');
 
@@ -104,6 +118,7 @@ function makeEnv({ kvState = null, hookUrl, kv = 'ok' } = {}) {
       // writeCmsState takes its "CMS_KV missing" branch after a successful authentication.
       if (kv === 'vanish-after-auth' && k === 'admin:users:v1') kvGone = true;
       if (kv === 'vanish-after-state-read' && k === 'cms:state') kvGone = true;
+      if (kv === 'state-get-throws' && k === 'cms:state') throw new Error('KV get failed (test)');
       return value;
     },
     put: async (k, v) => {
@@ -317,6 +332,21 @@ console.log('-- 3. state save');
   const r2 = await call(worker, e2.env, 'PUT', '/api/cms/state', { token, body: { state: draftOnly }, ctx: ctx2 });
   await settle(ctx2);
   ok(r2.status === 200 && calls.length === 0, 'state save with no previous state and no published part -> zero hook requests');
+  // The stored state cannot be compared: the save still succeeds and a rebuild is requested.
+  const stateJson = JSON.stringify(oldKvState());
+  for (const [label, kv, stored] of [
+    ['cannot be read (KV get throws)', 'state-get-throws', undefined],
+    ['is not valid JSON', 'ok', '{not json'],
+  ]) {
+    reset();
+    const e3 = makeEnv({ kvState: oldKvState(), hookUrl: HOOK_URL, kv });
+    if (stored !== undefined) e3.store.set('cms:state', stored);
+    const ctx3 = makeCtx();
+    const r3 = await call(worker, e3.env, 'PUT', '/api/cms/state', { token, body: { state: oldKvState() }, ctx: ctx3 });
+    const outcomes = await settle(ctx3);
+    const saved = e3.store.get('cms:state') === stateJson;
+    ok(r3.status === 200 && saved && calls.length === 1 && outcomes[0] === 'requested', `state save when the stored state ${label} -> 200, saved, one hook request (got ${r3.status}, ${calls.length})`);
+  }
 }
 
 console.log('-- 4. no request without auth, with an invalid body, or when the KV write fails');
@@ -440,6 +470,28 @@ console.log('-- 6. hook failure never changes the publish response');
       ok(outcomes[0] === 'failed', `${label} -> outcome failed`);
     }
   }
+  // Default timeout: without the third argument requestRebuild must still bound the request.
+  // AbortSignal.timeout is observed (not waited for) to see the duration actually used.
+  ok(DEPLOY_HOOK_TIMEOUT_MS === 5000, `DEPLOY_HOOK_TIMEOUT_MS is 5000 (got ${DEPLOY_HOOK_TIMEOUT_MS})`);
+  reset();
+  const timeoutCalls = [];
+  const originalTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => {
+    timeoutCalls.push(ms);
+    return originalTimeout.call(AbortSignal, ms);
+  };
+  let defaultOutcome;
+  try {
+    defaultOutcome = await requestRebuild({ DEPLOY_HOOK_URL: HOOK_URL }, stubFetch);
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+  }
+  const signal = calls[0]?.init.signal;
+  ok(
+    defaultOutcome === 'requested' && signal instanceof AbortSignal && !signal.aborted && timeoutCalls.length === 1 && timeoutCalls[0] === DEPLOY_HOOK_TIMEOUT_MS,
+    `call without a timeout argument passes an AbortSignal.timeout(${DEPLOY_HOOK_TIMEOUT_MS}) signal to fetch (signal: ${signal?.constructor?.name ?? 'none'}, timeouts: ${JSON.stringify(timeoutCalls)})`,
+  );
+
   reset();
   const started = Date.now();
   hookBehavior = hang;
@@ -459,7 +511,7 @@ console.log('-- 6. hook failure never changes the publish response');
   }
 }
 
-console.log('-- 7. responses equal those of main, with the hook configured, not configured and failing');
+console.log(`-- 7. responses equal those of ${BASELINE_REF} (before the hook), with the hook configured, not configured and failing`);
 /** Removes the parts that differ between runs: timestamps and the legal-sync activity id. */
 function scrub(s) {
   return s.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, '<time>').replace(/act-legal-[a-z0-9]+/g, 'act-legal-<id>');
@@ -467,7 +519,17 @@ function scrub(s) {
 function normalize(r) {
   return { status: r.status, headers: r.headers, body: scrub(r.text) };
 }
-{
+function commitExists(ref) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${ref}^{commit}`], { cwd: root, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+if (!commitExists(BASELINE_REF)) {
+  ok(false, `baseline commit ${BASELINE_REF} is not reachable in this checkout (shallow clone?); fetch full history to run item 7`);
+} else {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rav-deploy-hook-baseline-'));
   try {
     const archive = path.join(tmp, 'baseline.tar');
@@ -519,7 +581,7 @@ function normalize(r) {
         if (JSON.stringify(got) !== JSON.stringify(expected)) mismatches.push(`${mode}: response`);
         if (gotKv !== expectedKv) mismatches.push(`${mode}: KV`);
       }
-      ok(mismatches.length === 0, `${label}: status ${expected.status}, headers, body and stored KV equal main in all ${hookModes.length} hook modes${mismatches.length ? ' — differs: ' + mismatches.join(', ') : ''}`);
+      ok(mismatches.length === 0, `${label}: status ${expected.status}, headers, body and stored KV equal ${BASELINE_REF} in all ${hookModes.length} hook modes${mismatches.length ? ' — differs: ' + mismatches.join(', ') : ''}`);
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -537,6 +599,27 @@ console.log('-- 9. redirects are not followed');
     const r = await call(worker, env, 'POST', '/api/cms/publish', { token, body: { state: oldKvState() }, ctx });
     const outcomes = await settle(ctx);
     ok(r.status === 200 && calls.length === 1 && calls[0]?.url === HOOK_URL && outcomes[0] === 'failed', `hook answers ${status} to another host -> one request only, outcome failed`);
+  }
+}
+
+console.log('-- 11. other routes never request a build (hook configured)');
+{
+  const routes = [
+    ['GET /api/cms/published', 'GET', '/api/cms/published', {}, 200],
+    ['GET /', 'GET', '/', {}, 200],
+    ['GET /api/cms/state, authenticated', 'GET', '/api/cms/state', { token }, 200],
+    ['GET /api/cms/state, unauthenticated', 'GET', '/api/cms/state', {}, 401],
+    ['POST /api/admin/login', 'POST', '/api/admin/login', { body: { email: BOOTSTRAP_EMAIL, password: BOOTSTRAP_PASSWORD } }, 200],
+    ['unknown path', 'GET', '/no-such-page-xyz', {}, 404],
+    ['POST /api/cms/upload, unauthenticated', 'POST', '/api/cms/upload', { body: {} }, 401],
+  ];
+  for (const [label, method, p, opts, expectedStatus] of routes) {
+    reset();
+    const { env } = makeEnv({ kvState: oldKvState(), hookUrl: HOOK_URL });
+    const ctx = makeCtx();
+    const r = await call(worker, env, method, p, { ...opts, ctx });
+    await settle(ctx);
+    ok(r.status === expectedStatus && calls.length === 0 && ctx.pending.length === 0, `${label} -> ${expectedStatus}, zero hook requests, no waitUntil (got ${r.status}, ${calls.length}, ${ctx.pending.length})`);
   }
 }
 
