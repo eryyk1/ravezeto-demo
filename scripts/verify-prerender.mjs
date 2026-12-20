@@ -12,19 +12,29 @@
  * services), counted against the content the renderer used; /referenciak must show the
  * text of every testimonial (one .tst-item each, exactly one active) in its visible text; its Consent Mode / Google
  * tag head block is byte-identical to dist/index.html. dist/index.html must still have an empty #root (shell for
- * /admin, /jogi and unknown paths). Thresholds are deliberately generic: an editor
+ * /admin, /jogi and unknown paths). Every page carries one rav-prerender marker (source,
+ * content hash, build time) that equals .prerender/content.json, the content file
+ * prerender-pages.mjs wrote: the expectations below are derived from that same content
+ * (the render bundle's store gets it applied first), so an edited CMS text cannot fail
+ * the build. Thresholds are deliberately generic: an editor
  * shortening a text must not block a deploy. The visible word count is printed.
  *
  * A built-in self-test runs first: the page check must fail on the empty shell, on a
  * page hidden by the `hidden` attribute and on text inside hidden subtrees, count text
  * after such a subtree again, and pass on a good page; JSON-LD embedding must survive a
- * `</script>` payload, and the graph builder must follow the content it is given.
+ * `</script>` payload, and the graph builder must follow the content it is given; the
+ * content loader must pick live / snapshot / defaults correctly (fake fetch, no network).
+ * A permanent source test renders with a changed payload and checks that the HTML and
+ * the JSON-LD follow it (and fall back to the defaults without one).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isKnownPagePath, normalizePath } from '../functions/lib/routing.js';
+import { DEFAULTS_HASH, SOURCES, contentHash, loadContent, markerTag, parseMarker } from './lib/prerender-content.mjs';
 import {
+  EXPECTED_JSONLD_TYPES,
   HIDE_RULE,
   NOSCRIPT_CSS,
   PAGE_ROUTES,
@@ -81,7 +91,6 @@ function checkPage(html, { titles = [], refExists }) {
 }
 
 
-const FAQ_ROUTES = new Set(['/', '/palyazatok', '/tanacsadas', '/felnottkepzes', '/kapcsolat']);
 const nodeTypes = (node) => [node['@type']].flat();
 const nodesOf = (graph, type) => graph.filter((n) => nodeTypes(n).includes(type));
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -110,12 +119,13 @@ function checkStructuredData(html, route, content, shellConsent) {
   }
   const orgs = nodesOf(graph, 'Organization').length;
   if (orgs !== 1) fail(`expected exactly one Organization node, found ${orgs}`);
-  if (FAQ_ROUTES.has(route) && !nodesOf(graph, 'FAQPage').length) fail('FAQPage node missing');
+  for (const type of EXPECTED_JSONLD_TYPES[route] ?? []) {
+    if (!nodesOf(graph, type).length) fail(`${type} node missing`);
+  }
 
   if (route === '/felnottkepzes') {
     const names = nodesOf(graph, 'Course').map((n) => n.name);
     if (!sameList(names, content.trainingTitles)) fail(`Course names differ from the ${content.trainingTitles.length} active training titles`);
-    if (!nodesOf(graph, 'ItemList').length) fail('ItemList node missing');
   }
   if (route === '/referenciak') {
     const bodies = nodesOf(graph, 'Review').map((n) => n.reviewBody);
@@ -160,6 +170,17 @@ function checkTestimonials(html, testimonials) {
   }
   const active = items.filter((c) => c.includes('on')).length;
   if (active !== 1) problems.push(`expected exactly one active .tst-item, found ${active}`);
+  return problems;
+}
+
+/** Failed-check messages for the rav-prerender marker of one page (`used` is .prerender/content.json). */
+function checkMarker(html, used) {
+  const marker = parseMarker(html);
+  if (!marker) return ['rav-prerender marker missing, duplicated or malformed'];
+  const problems = [];
+  if (used && marker.source !== used.source) problems.push(`marker src=${marker.source} differs from content file (${used.source})`);
+  if (used && marker.hash !== used.hash) problems.push(`marker hash=${marker.hash} differs from content file (${used.hash})`);
+  if (used && marker.built !== used.built) problems.push(`marker built=${marker.built} differs from content file (${used.built})`);
   return problems;
 }
 
@@ -229,35 +250,109 @@ ok(checkTestimonials(deckHtml(), deckT).length === 0, 'self-test: page with ever
 ok(checkTestimonials(deckHtml({ drop: true }), deckT).length > 0, 'self-test: a page missing one testimonial fails');
 ok(checkTestimonials(deckHtml({ hideSecond: true }), deckT).length > 0, 'self-test: an inactive testimonial inside a hidden subtree fails');
 
+// Self-test: the marker check.
+const markerOf = { source: 'live', hash: 'abcdef0123456789', built: '2026-01-01T00:00:00.000Z' };
+const withMarker = (m) => fixture().replace('</head>', `${markerTag(m)}</head>`);
+ok(checkMarker(withMarker(markerOf), markerOf).length === 0, 'self-test: page with the matching marker passes');
+ok(checkMarker(fixture(), markerOf).length > 0, 'self-test: page without a marker fails');
+ok(checkMarker(withMarker({ ...markerOf, hash: 'xyz' }), markerOf).length > 0, 'self-test: malformed marker hash fails');
+ok(checkMarker(withMarker({ ...markerOf, hash: '0123456789abcdef' }), markerOf).length > 0, 'self-test: marker hash differing from the content file fails');
+ok(checkMarker(withMarker({ ...markerOf, source: 'snapshot' }), markerOf).length > 0, 'self-test: marker src differing from the content file fails');
+
+// Self-test: the content loader, with a fake fetch (no network).
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prerender-loader-'));
+  const snapshotFile = path.join(tmp, 'published.json');
+  const snapshotPublished = { company: { name: 'snapshot' } };
+  fs.writeFileSync(snapshotFile, JSON.stringify({ published: snapshotPublished }));
+  const livePublished = { company: { name: 'live' } };
+  const reply = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  const boom = async () => {
+    throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+  };
+  const sequence = (...fns) => {
+    const calls = { n: 0 };
+    const fn = (...args) => fns[Math.min(calls.n++, fns.length - 1)](...args);
+    fn.calls = calls;
+    return fn;
+  };
+  const load = (fetchImpl) => loadContent({ url: 'http://test.invalid/x', snapshotFile, fetchImpl, timeoutMs: 50 });
+  const good = await load(reply(200, { published: livePublished }));
+  ok(good.source === 'live' && good.hash === contentHash(livePublished) && good.warnings.length === 0, 'loader: good payload -> live, no warning');
+  const down = sequence(boom);
+  const downRun = await load(down);
+  ok(downRun.source === 'snapshot' && downRun.hash === contentHash(snapshotPublished) && down.calls.n === 2, 'loader: network error twice -> snapshot (2 attempts)');
+  ok(downRun.warnings.some((w) => w.includes('ECONNREFUSED')), 'loader: the warning names the failure');
+  const http500 = await load(reply(500, { published: livePublished }));
+  ok(http500.source === 'snapshot' && http500.warnings.some((w) => w.includes('HTTP 500')), 'loader: HTTP 500 -> snapshot, warning names the status');
+  const noPublished = await load(reply(200, { schemaVersion: 1, secret: 'must-not-be-logged' }));
+  ok(noPublished.source === 'snapshot' && noPublished.warnings.some((w) => w.includes('invalid shape')), 'loader: JSON without "published" -> snapshot');
+  ok(!noPublished.warnings.join(' ').includes('must-not-be-logged'), 'loader: warnings never contain the response body');
+  const retry = sequence(boom, reply(200, { published: livePublished }));
+  const retryRun = await load(retry);
+  ok(retryRun.source === 'live' && retry.calls.n === 2, 'loader: first attempt fails, retry succeeds -> live');
+  const hang = await loadContent({ url: 'http://test.invalid/x', snapshotFile, timeoutMs: 20, fetchImpl: (_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))) });
+  ok(hang.source === 'snapshot' && hang.warnings.some((w) => w.includes('timeout')), 'loader: a hanging request times out -> snapshot');
+  const missing = await loadContent({ url: 'http://test.invalid/x', snapshotFile: path.join(tmp, 'none.json'), fetchImpl: boom, timeoutMs: 50 });
+  ok(missing.source === 'defaults' && missing.payload === null && missing.hash === DEFAULTS_HASH, 'loader: no live content and no snapshot -> defaults (placeholder hash)');
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 // Real files.
+const contentFile = path.join(root, '.prerender', 'content.json');
+let used = null;
 let entry;
 let content = { trainingTitles: [], testimonials: [], teamNames: [] };
 try {
   entry = await import(pathToFileURL(path.join(root, '.prerender', 'entry-prerender.js')).href);
+  // The pages were rendered with the content recorded in .prerender/content.json: expect the same.
+  used = JSON.parse(fs.readFileSync(contentFile, 'utf8'));
+  ok(SOURCES.includes(used.source), `content file: source is ${used.source}`);
+  ok(
+    used.hash === (used.payload ? contentHash(used.payload.published) : DEFAULTS_HASH) && (used.source === 'defaults') === (used.payload === null),
+    `content file: hash ${used.hash} matches its payload`,
+  );
+  entry.applyContent(used.payload ?? undefined);
   content = entry.getRenderedContent();
   console.log(
     `INFO  rendered content: ${content.trainingTitles.length} active trainings, ${content.testimonials.length} testimonials, ${content.teamNames.length} active team members`,
   );
 } catch (err) {
-  ok(false, `render bundle .prerender/entry-prerender.js unusable: ${err.message}`);
+  ok(false, `render bundle or .prerender/content.json unusable: ${err.message}`);
 }
 const titles = content.trainingTitles;
 
-// Source test: the graph follows the content it is given (not the code files).
+// Source test: the pages follow the content they are rendered with (not the code files).
 try {
-  const ctx = entry.structuredDataContext();
-  const firstGroup = ctx.trainingProgrammes[0];
-  const changed = {
-    ...ctx,
-    trainingProgrammes: [
-      { ...firstGroup, items: [{ ...firstGroup.items[0], title: 'SOURCE-TEST képzés' }, ...firstGroup.items.slice(1)] },
-      ...ctx.trainingProgrammes.slice(1),
-    ],
-    testimonials: [{ ...ctx.testimonials[0], quotes: ['SOURCE-TEST idézet'] }, ...ctx.testimonials.slice(1)],
+  const base = entry.defaultPublished();
+  const [firstGroup, secondGroup] = base.felnottkepzesProgrammes;
+  const testPayload = {
+    published: {
+      ...base,
+      footer: { ...base.footer, trainingReg: 'SOURCE-TEST lábléc' },
+      company: { ...base.company, trainingReg: 'SOURCE-TEST lábléc' },
+      // The merge keeps the programme texts of the code and takes only order/active from the CMS.
+      felnottkepzesProgrammes: base.felnottkepzesProgrammes.map((g) => (g.id === firstGroup.id ? { ...g, active: false } : g)),
+      felnottkepzesCategories: base.felnottkepzesCategories.map((c, i) => (i === 0 ? { ...c, title: 'SOURCE-TEST kategória' } : c)),
+    },
   };
-  const graphOf = (route) => entry.resolveStructuredData(route, changed)['@graph'];
-  ok(nodesOf(graphOf('/felnottkepzes'), 'Course')[0]?.name === 'SOURCE-TEST képzés', 'source test: changed training title reaches the Course node');
-  ok(nodesOf(graphOf('/referenciak'), 'Review')[0]?.reviewBody === 'SOURCE-TEST idézet', 'source test: changed testimonial quote reaches the Review body');
+  const droppedTitle = firstGroup.items[0].title;
+  const keptTitle = secondGroup.items[0].title;
+  const courseNames = (graph) => nodesOf(graph, 'Course').map((n) => n.name);
+  const changed = entry.renderPage('/felnottkepzes', testPayload);
+  const textOf = (html) => visibleText(`<div id="root">${html}</div>`);
+  const changedText = textOf(changed.html);
+  ok(changedText.includes('SOURCE-TEST lábléc'), 'source test: changed footer text reaches the HTML');
+  ok(changedText.includes('SOURCE-TEST kategória'), 'source test: changed training title reaches the HTML');
+  ok(JSON.stringify(changed.structuredData).includes('SOURCE-TEST kategória'), 'source test: changed training title reaches the JSON-LD');
+  ok(!changedText.includes(droppedTitle) && changedText.includes(keptTitle), 'source test: a deactivated training group leaves the HTML, the others stay');
+  ok(!courseNames(changed.structuredData['@graph']).includes(droppedTitle) && courseNames(changed.structuredData['@graph']).includes(keptTitle), 'source test: a deactivated training group leaves the Course nodes');
+  ok(sameList(entry.getRenderedContent().trainingTitles, courseNames(changed.structuredData['@graph'])), 'source test: getRenderedContent() lists what the page and the graph use');
+  const plain = entry.renderPage('/felnottkepzes');
+  const plainText = textOf(plain.html);
+  ok(!plainText.includes('SOURCE-TEST') && plainText.includes(droppedTitle), 'source test: without content the code defaults are rendered again');
+  entry.applyContent(used?.payload ?? undefined);
+  content = entry.getRenderedContent();
 } catch (err) {
   ok(false, `source test could not run: ${err.message}`);
 }
@@ -279,6 +374,7 @@ for (const route of PAGE_ROUTES) {
   });
   console.log(`INFO  ${route}: ${words} visible words`);
   const html = fs.readFileSync(file, 'utf8');
+  problems.push(...checkMarker(html, used));
   problems.push(...checkStructuredData(html, route, content, shellConsent));
   if (route === '/referenciak') problems.push(...checkTestimonials(html, content.testimonials));
   for (const p of problems) ok(false, `${route}: ${p}`);

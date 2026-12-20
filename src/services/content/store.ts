@@ -518,6 +518,11 @@ class ContentStore {
     this.notify();
   }
 
+  /** Build-time pre-render: apply server content through the merge the browser uses after loading. */
+  applyPublishedPayload(payload: CmsSnapshotFile) {
+    this.applyRemotePublished(payload, 'Pre-render content');
+  }
+
   private async syncPublishedFromServer() {
     const api = await fetchPublishedSnapshot();
     if (api.ok) {

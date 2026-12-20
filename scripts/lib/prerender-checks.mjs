@@ -53,6 +53,38 @@ export const jsonLdBlocks = (html) =>
     body: m[2],
   }));
 
+/** Node types each page's JSON-LD graph must contain (Organization everywhere). */
+export const EXPECTED_JSONLD_TYPES = Object.fromEntries(
+  PAGE_ROUTES.map((route) => [
+    route,
+    [
+      'Organization',
+      ...({
+        '/': ['FAQPage'],
+        '/palyazatok': ['FAQPage'],
+        '/kapcsolat': ['FAQPage'],
+        '/tanacsadas': ['FAQPage', 'ItemList'],
+        '/felnottkepzes': ['Course', 'ItemList', 'FAQPage'],
+        '/referenciak': ['Review'],
+        '/rolunk': ['Person'],
+      }[route] ?? []),
+    ],
+  ]),
+);
+
+/** The @type values of every node in the page's JSON-LD graphs. */
+export const jsonLdTypes = (html) => {
+  const types = new Set();
+  for (const { body } of jsonLdBlocks(html)) {
+    try {
+      for (const node of JSON.parse(body)['@graph'] ?? []) [node['@type']].flat().forEach((t) => types.add(t));
+    } catch {
+      /* unparsable block: no types */
+    }
+  }
+  return types;
+};
+
 /** Head part from the Consent Mode comment through the Google tag container end comment. */
 export const consentBlock = (html) => {
   const start = html.indexOf('<!-- Google Consent Mode v2');

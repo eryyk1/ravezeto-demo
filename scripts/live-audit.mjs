@@ -9,6 +9,9 @@
  * never POSTs the contact form, never writes to the CMS or KV.
  * Exit code 1 if any FAIL.
  */
+import { EXPECTED_JSONLD_TYPES, PAGE_ROUTES, h1Count, jsonLdTypes, visibleWordCount } from './lib/prerender-checks.mjs';
+import { contentHash, parseMarker } from './lib/prerender-content.mjs';
+
 const BASE = (process.argv[2] || 'https://ravezeto.hu').replace(/\/+$/, '');
 // Google tag container with Tag Manager features, loaded with gtm.js. Its ID is
 // also the GA4 destination; the classic GTM-NXJSF6TM container is no longer used.
@@ -230,6 +233,36 @@ function section(title) { console.log(`\n== ${title}`); }
   const csp = h.get('content-security-policy');
   if (csp) check(/googletagmanager\.com/.test(csp), 'CSP allows googletagmanager.com (otherwise GTM is blocked)');
   else log('PASS', 'no Content-Security-Policy header (nothing blocks GTM)');
+
+  // ---------------------------------------------------------------- no-JS content
+  section('6. Content without JavaScript (pre-rendered pages and their freshness)');
+  const markers = [];
+  for (const r of PAGE_ROUTES) {
+    const p = await get(r);
+    const words = visibleWordCount(p.text);
+    const h1 = h1Count(p.text);
+    const types = jsonLdTypes(p.text);
+    const missing = EXPECTED_JSONLD_TYPES[r].filter((t) => !types.has(t));
+    check(
+      p.status === 200 && h1 === 1 && words >= 100 && !missing.length,
+      `${r} -> ${p.status}, ${h1} <h1>, ${words} visible words (min 100)${missing.length ? ', JSON-LD types missing: ' + missing : ', JSON-LD types ok'}`,
+    );
+    markers.push([r, parseMarker(p.text)]);
+  }
+  const unmarked = markers.filter(([, m]) => !m).map(([r]) => r);
+  check(!unmarked.length, `rav-prerender marker present on all ${PAGE_ROUTES.length} pages${unmarked.length ? ' (missing or malformed: ' + unmarked + ')' : ''}`);
+  const found = markers.filter(([, m]) => m);
+  if (found.length) {
+    console.log(`      marker built: ${[...new Set(found.map(([, m]) => m.built))].join(', ')}`);
+    check(found.every(([, m]) => m.source === 'live'), `marker src is live on every page (found ${[...new Set(found.map(([, m]) => m.source))]})`, 'WARN');
+    if (apiJson?.published) {
+      const liveHash = contentHash(apiJson.published);
+      const stale = [...new Set(found.map(([, m]) => m.hash).filter((h) => h !== liveHash))];
+      check(!stale.length, stale.length
+        ? `content was published after the last build: marker hash ${stale} differs from /api/cms/published (${liveHash}); re-run the deployment build`
+        : `marker hash equals the hash of /api/cms/published (${liveHash})`);
+    } else check(false, 'cannot compare the marker hash: /api/cms/published is unavailable or has no "published" object');
+  }
 
   console.log(`\nRESULT: ${pass} passed, ${fail} failed, ${warn} warnings`);
   console.log('Not checked here (needs a browser / account access): runtime consent flow, dataLayer events, GA4/GTM tag status, contact form submission, admin UI, mobile layout.');
